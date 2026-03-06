@@ -1,5 +1,11 @@
 # SCRAA — Supply Chain Resilience Autonomous Agent
 
+[![Build Status](https://github.com/loveiiei/fitmelab-htf2026/actions/workflows/build.yml/badge.svg)](https://github.com/loveiiei/fitmelab-htf2026/actions/workflows/build.yml)
+![Rust](https://img.shields.io/badge/Built_with-Rust-black?style=flat-square&logo=rust&logoColor=white)
+![Slint UI](https://img.shields.io/badge/UI-Slint-1E3050?style=flat-square)
+![Gemini AI](https://img.shields.io/badge/AI-Gemini_2.5_Flash-8E75B2?style=flat-square&logo=google&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-00d4ff?style=flat-square)
+
 SCRAA is a desktop intelligence platform that monitors global supply chain disruptions, automatically assesses their financial and operational impact, and generates prioritised mitigation actions — all with a human-in-the-loop approval layer before anything is executed.
 
 Built in Rust, powered by Google Gemini 2.5 Flash, and shipped as a single native binary with a dark-themed GUI.
@@ -8,30 +14,82 @@ Built in Rust, powered by Google Gemini 2.5 Flash, and shipped as a single nativ
 
 ## Table of Contents
 
-1. [Who Is This For](#who-is-this-for)
-2. [What Problem Does It Solve](#what-problem-does-it-solve)
-3. [How It Works](#how-it-works)
-4. [Prerequisites](#prerequisites)
-5. [Installation & Running](#installation--running)
-6. [Application Walkthrough](#application-walkthrough)
-   - [Header Bar](#header-bar)
-   - [Tab 0 — Risk Dashboard](#tab-0--risk-dashboard)
-   - [Tab 1 — Scenarios](#tab-1--scenarios)
-   - [Tab 2 — Actions](#tab-2--actions)
-   - [Tab 3 — Reasoning Trace](#tab-3--reasoning-trace)
-   - [Tab 4 — History](#tab-4--history)
-   - [Bottom Bar — Disruption Presets](#bottom-bar--disruption-presets)
-7. [Field Reference](#field-reference)
-8. [Mock Data Reference](#mock-data-reference)
-9. [Configuration](#configuration)
-10. [Architecture](#architecture)
+1. [Architecture](https://www.google.com/search?q=%23architecture)
+2. [Who Is This For](https://www.google.com/search?q=%23who-is-this-for)
+3. [What Problem Does It Solve](https://www.google.com/search?q=%23what-problem-does-it-solve)
+4. [How It Works](https://www.google.com/search?q=%23how-it-works)
+5. [Prerequisites](https://www.google.com/search?q=%23prerequisites)
+6. [Installation & Running](https://www.google.com/search?q=%23installation--running)
+7. [Application Walkthrough](https://www.google.com/search?q=%23application-walkthrough)
 
+* [Header Bar](https://www.google.com/search?q=%23header-bar)
+* [Tab 0 — Risk Dashboard](https://www.google.com/search?q=%23tab-0--risk-dashboard)
+* [Tab 1 — Scenarios](https://www.google.com/search?q=%23tab-1--scenarios)
+* [Tab 2 — Actions](https://www.google.com/search?q=%23tab-2--actions)
+* [Tab 3 — Reasoning Trace](https://www.google.com/search?q=%23tab-3--reasoning-trace)
+* [Tab 4 — History](https://www.google.com/search?q=%23tab-4--history)
+* [Tab 5 — SC Graph](https://www.google.com/search?q=%23tab-5--sc-graph)
+* [Bottom Bar — Disruption Presets](https://www.google.com/search?q=%23bottom-bar--disruption-presets)
+
+1. [Field Reference](https://www.google.com/search?q=%23field-reference)
+2. [Mock Data Reference](https://www.google.com/search?q=%23mock-data-reference)
+3. [Configuration](https://www.google.com/search?q=%23configuration)
+
+---
+
+## Architecture
+
+```
+hackthon/
+├── crates/
+│   ├── core/                        # Business logic (no UI dependency)
+│   │   └── src/
+│   │       ├── agent/               # 5-layer pipeline Orchestrator
+│   │       ├── gemini.rs            # Gemini 2.5 Flash API client
+│   │       ├── models.rs            # Domain types 
+│   │       ├── mock_data.rs         # Multi-region simulated supply chain
+│   │       ├── news_monitor.rs      # GDELT polling
+│   │       ├── persistence.rs       # SQLite read/write
+│   │       └── state.rs             # Shared app state
+│   │
+│   └── ui/                          # GUI layer
+│       ├── src/main.rs              # Tokio runtime & event wiring
+│       └── ui/main.slint            # Slint declarative UI definition
+│
+└── Cargo.toml                       # Workspace manifest
+
+```
+
+### Key Technology Choices
+
+| Component | Technology | Reason |
+| --- | --- | --- |
+| Language | Rust | Memory safety, zero-cost abstractions, single-binary deployment |
+| GUI | Slint 1.13 | Native rendering, declarative UI, no Electron/WebView overhead |
+| Async runtime | Tokio | Agent pipeline runs concurrently without blocking the UI thread |
+| AI | Gemini 2.5 Flash | Low latency, strong JSON mode reliability, free tier available |
+| Database | SQLite (rusqlite) | Zero-dependency persistence, WAL mode for concurrent read/write |
+| HTTP | reqwest (rustls) | No OpenSSL dependency, cross-platform TLS |
+
+### Threading Model
+
+```
+Main Thread (Slint)          Tokio Runtime
+      │                            │
+      │    50ms poll timer         │
+      │◄── read mpsc channel ──────│◄── AgentOrchestrator (per disruption)
+      │                            │◄── NewsMonitor (continuous, 5min interval)
+      │
+      └── All UI mutations happen here (Slint is single-threaded)
+```
+
+The UI thread never blocks. The agent and news monitor run in Tokio tasks and communicate back via an unbounded mpsc channel. The 50ms timer drains the channel and updates Slint properties on the main thread
 ---
 
 ## Who Is This For
 
 | Audience | What they get from SCRAA |
-|---|---|
+| --- | --- |
 | **Supply Chain Managers** | Instant impact assessment when a disruption is detected — no spreadsheets, no waiting for analysts |
 | **Procurement Teams** | Specific, ranked actions to take (contact suppliers, re-route shipments, build buffer stock) with cost estimates |
 | **Finance / Risk Officers** | Revenue-at-risk figures, supplier health scores, and buffer stock cost projections in one dashboard |
@@ -46,11 +104,12 @@ Modern supply chains span continents. When the Red Sea closes, a Korean port flo
 
 SCRAA compresses that analysis from hours to minutes by:
 
-- **Automatically mapping** which of your suppliers are exposed to a disruption based on their shipping routes and waypoints
-- **Calculating** exact inventory runway (days of stock remaining) per component before a production stoppage
-- **Generating** 3–5 prioritised mitigation scenarios with cost, delay, and service-level trade-offs
-- **Producing** ready-to-execute actions — supplier emails, purchase orders, route change directives — and routing them through your approval thresholds before anything leaves the building
-- **Watching the news 24/7** via GDELT's public news API, classifying headlines with AI, and alerting you the moment a supply chain threat appears
+* **Automatically mapping** which of your suppliers are exposed to a disruption based on their shipping routes and waypoints
+* **Calculating** exact inventory runway (days of stock remaining) per component before a production stoppage
+* **Generating** 3–5 prioritised mitigation scenarios with cost, delay, and service-level trade-offs
+* **Producing** ready-to-execute actions — supplier emails, purchase orders, route change directives — and routing them through your approval thresholds before anything leaves the building
+* **Visualizing** the blast radius of disruptions across a live Supply Chain Dependency Graph
+* **Watching the news 24/7** via GDELT's public news API, classifying headlines with AI, and alerting you the moment a supply chain threat appears
 
 ---
 
@@ -101,6 +160,7 @@ Disruption Event
 │  Saves the full analysis run to SQLite.              │
 │  Records lessons learned for future reference.       │
 └─────────────────────────────────────────────────────┘
+
 ```
 
 Every step's AI prompt, AI response, confidence score, and duration is recorded in the Reasoning Trace tab so decisions are always explainable.
@@ -110,7 +170,7 @@ Every step's AI prompt, AI response, confidence score, and duration is recorded 
 ## Prerequisites
 
 | Requirement | Notes |
-|---|---|
+| --- | --- |
 | **Rust** (stable ≥ 1.78) | Install via [rustup.rs](https://rustup.rs) |
 | **Google Gemini API key** | Free tier available at [Google AI Studio](https://aistudio.google.com) |
 | A Linux / macOS / Windows desktop | Slint renders natively on all three |
@@ -121,31 +181,37 @@ No database server, no Docker, no external services beyond the Gemini API.
 
 ## Installation & Running
 
+You can install a pre-build binary from the [Releases page](https://github.com/LoveIiei/FitmeLab-HTF2026/releases/tag/v1.0.0) ***Followed*** the guideline on the release page. Or build from source with your Gemini API key for the best experience.
+
 **1. Clone the repository**
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/LoveIiei/FitmeLab-HTF2026.git
 cd hackthon
+
 ```
 
-**2. Provide your Gemini API key**
+**2. Inject your Gemini API key and build**
 
-Either export it as an environment variable:
+SCRAA bakes the API key directly into the binary at compile time for ease of distribution. You must provide it during the build step:
 
 ```bash
-export GEMINI_API_KEY=your_key_here
+# On Linux/macOS
+env GEMINI_API_KEY="your_key_here" cargo build --release -p scraa-ui
+
+# Or export it first
+export GEMINI_API_KEY="your_key_here"
+cargo build --release -p scraa-ui
+
 ```
 
-Or create a `.env` file in the project root:
+*(Note: If building via GitHub Actions, ensure `GEMINI_API_KEY` is set in your repository's Actions Secrets).*
 
-```
-GEMINI_API_KEY=your_key_here
-```
-
-**3. Build and run**
+**3. Run the application**
 
 ```bash
 cargo run --release -p scraa-ui
+
 ```
 
 The first build compiles Slint's UI compiler and all dependencies — this takes 1–2 minutes. Subsequent builds are fast.
@@ -160,10 +226,11 @@ The first build compiles Slint's UI compiler and all dependencies — this takes
 
 ```
 SCRAA   Supply Chain Resilience Agent          📡 Monitoring • 14:32 UTC    ● Analysis complete
+
 ```
 
 | Element | What it shows |
-|---|---|
+| --- | --- |
 | **📡 Monitoring** | Live news monitor status. Updates to "Checking..." every 5 minutes while polling GDELT |
 | **Status dot** | Yellow = agent running an analysis. Green = last analysis complete. Grey = idle |
 | **Status text** | Current agent pipeline stage or last completion message |
@@ -184,10 +251,11 @@ This is your main operational view after an analysis runs.
 │    82/100   │  │     14      │  │   EUR 47,600   │  │      74%        │
 │             │  │             │  │                │  │    At Risk      │
 └─────────────┘  └─────────────┘  └────────────────┘  └─────────────────┘
+
 ```
 
 | Card | What it means |
-|---|---|
+| --- | --- |
 | **Risk Score** | 0–100 overall risk rating assigned by the AI, combining stock runway, sole-source exposure, disruption severity, and company risk appetite. Red ≥ 75, orange ≥ 50, green otherwise |
 | **Days at Risk** | How many production days will be affected if the disruption lasts as estimated and no action is taken. Calculated as: `disruption_duration − min_days_of_stock_remaining` |
 | **Revenue at Risk** | Estimated revenue exposure: `daily_consumption × unit_cost × production_days_at_risk` across all affected components |
@@ -195,46 +263,19 @@ This is your main operational view after an analysis runs.
 
 #### ERP Inventory Signals
 
-A live read of all 8 components in your inventory, colour-coded by stock health:
-
-| Column | Meaning |
-|---|---|
-| **Component** | Component name. Orange = supplier exposed to current disruption |
-| **Stock** | Current units on hand |
-| **Use/Day** | Daily consumption rate in units |
-| **Days Remaining** | `current_stock ÷ daily_consumption`. Bar fills green → orange → red as days decrease |
-| **Status** | `healthy` = days > 2× safety stock. `warning` = days ≤ 2× safety stock. `critical` = days ≤ safety stock |
-| **Reorder** | Red "REORDER" badge appears when days remaining ≤ safety stock threshold |
+A live read of all components in your inventory, colour-coded by stock health. Red "REORDER" badges appear when days remaining ≤ safety stock thresholds.
 
 #### Affected Suppliers
 
-One card per supplier whose shipping routes pass through the disruption zone. Suppliers with a red border are **sole-source** — there is no qualified alternative supplier for their components.
-
-| Field | Meaning |
-|---|---|
-| **Supplier name** | Supplier's company name |
-| **Components** | Which of your part numbers they supply that are now at risk |
-| **Stock Days** | Minimum days of stock across their components. Red if < 30 days |
-| **Impact** | `Critical` = sole-source + stock < 45 days. `High` = stock < 30 days. `Medium` = other |
-| **Health bar** | Supplier's historical reliability score. Green ≥ 90%, orange ≥ 70%, red otherwise |
-| **SOLE SOURCE** | Badge shown when this is the only qualified supplier for a component — highest risk factor |
+Cards for suppliers whose shipping routes pass through the disruption zone. Suppliers with a red border are **sole-source** — meaning there is no qualified alternative supplier for their components.
 
 #### Buffer Stock Strategy
 
-Recommended additional stock to purchase per affected component to bridge through the disruption:
-
-| Column | Meaning |
-|---|---|
-| **Current** | Days of stock on hand today |
-| **Needed** | `disruption_duration + supplier_lead_time + safety_stock_days` — total coverage required |
-| **Deficit bar** | Green fill = current stock. Outline = needed stock. Gap = the shortfall |
-| **-Xd / OK** | Number of days you are short, or "OK" if current stock is sufficient |
-| **Cost to Fill** | `deficit_units × unit_cost_EUR` — how much it costs to close the gap |
-| **Urgency** | `critical` (deficit > 30d), `high` (> 14d), `medium` (> 0d), `low` (no deficit) |
+Recommended additional stock to purchase per affected component to bridge through the disruption, complete with calculated costs and urgency levels.
 
 #### AI Analysis
 
-A 3–4 sentence plain-English explanation from the AI of why it assigned the risk score and what the key exposures are.
+A plain-English explanation from the AI detailing why it assigned the risk score and what the key exposures are.
 
 ---
 
@@ -242,10 +283,10 @@ A 3–4 sentence plain-English explanation from the AI of why it assigned the ri
 
 #### Trade-off Simulation
 
-Three interactive sliders (1–10) let you reprioritise scenarios in real time:
+Three interactive sliders let you reprioritise scenarios in real time:
 
 | Weight | What it prioritises |
-|---|---|
+| --- | --- |
 | **Cost Priority** | Favours scenarios with lower total expenditure |
 | **Speed Priority** | Favours scenarios that minimise delay days |
 | **Service Priority** | Favours scenarios with the least customer-visible impact |
@@ -254,16 +295,7 @@ Each scenario's **Utility Score** (0–100) updates instantly when you adjust we
 
 #### Scenario Cards
 
-Each card shows one mitigation option the AI generated:
-
-| Field | Meaning |
-|---|---|
-| **RECOMMENDED** | The scenario the AI recommends given the current context |
-| **Score badge** | Utility score under current weights. Green ≥ 70, orange ≥ 40, red otherwise |
-| **Cost** | Estimated total cost in EUR to execute this scenario |
-| **Delay** | Additional lead-time days this scenario adds to your supply chain |
-| **SLA Impact** | Plain-English description of customer-facing impact |
-| **Utility bar** | Visual representation of the current trade-off score |
+Each card shows one mitigation option the AI generated, including cost estimates, delay days, SLA impacts, and an indicator marking the AI's current recommendation.
 
 ---
 
@@ -276,76 +308,52 @@ A configurable three-zone bar that determines which actions require human approv
 ```
 │◀────────── Auto-Approve ──────────▶│◀── Require Approval ──▶│◀── Escalate ──▶│
 │                 0–30               │          30–75          │     75–100     │
+
 ```
 
 | Zone | Behaviour |
-|---|---|
-| **Auto-Approve** (green) | Actions generated when risk score falls below this threshold are automatically set to Approved — no human sign-off needed |
-| **Require Approval** (amber) | Actions stay as Proposed and wait for you to click Approve or Reject |
-| **Escalate** (red) | When risk score exceeds this threshold, an additional Escalation action is automatically added requiring senior management review |
+| --- | --- |
+| **Auto-Approve** (green) | Actions generated when risk score falls below this threshold are automatically approved. |
+| **Require Approval** (amber) | Actions stay as Proposed and wait for you to click Approve or Reject. |
+| **Escalate** (red) | When risk score exceeds this threshold, an Escalation action is added requiring senior management review. |
 
 Adjust the thresholds using the − / + controls. Defaults are 30 (auto-approve below) and 75 (escalate above).
 
 #### Action Cards
 
-One card per recommended action:
-
-| Field | Meaning |
-|---|---|
-| **Priority badge** | `critical` (red), `high` (orange), `medium` / `low` (grey) |
-| **Type badge** | `email`, `purchase_order`, `route_change`, `buffer_stock`, or `escalation` |
-| **Title** | Short name of the action |
-| **Target** | Who or what the action is directed at (supplier, logistics provider, management committee) |
-| **Detail** | Full description of what needs to happen and why |
-| **Approve / Reject** | Shown only for `Proposed` actions. Click to update status |
-| **APPROVED / REJECTED** | Status badge shown for actions that have already been decided |
+Displays actionable tasks (e.g., `email`, `purchase_order`, `route_change`). You can click **View** to inspect and edit the exact payload (e.g., an email draft or PO data) before deciding to Approve or Reject it.
 
 ---
 
 ### Tab 3 — Reasoning Trace
 
-Full audit trail of the AI's decision-making process. One card per pipeline step:
-
-| Field | Meaning |
-|---|---|
-| **Step number** | Sequential stage in the pipeline (1 = Perception, 2 = Risk, 3 = Planning, 4 = Actions) |
-| **Layer** | Pipeline layer name |
-| **Confidence** | AI's self-reported confidence in its output (0–100%) |
-| **Duration** | Wall-clock time for this step including the API call |
-| **Input** | Summary of what data was fed into this step |
-| **Output** | Summary of what this step concluded |
-| **LLM Response** | Verbatim summary extracted from the AI's response |
-
-This tab is primarily for compliance, auditing, and debugging. Every decision the AI made is traceable here.
+Full audit trail of the AI's decision-making process. One card per pipeline step, displaying the execution time, confidence rating, input context, output summary, and the verbatim raw LLM response. This ensures all decisions are highly explainable and auditable.
 
 ---
 
 ### Tab 4 — History
 
-All previous analysis runs, persisted to a local SQLite database (`scraa_data.db`). Survives application restarts.
+All previous analysis runs, persisted to a local SQLite database (`scraa_data.db`). Survives application restarts and displays insights on your most common risk profiles and most frequently flagged suppliers.
 
-| Field | Meaning |
-|---|---|
-| **Disruption title** | Name of the disruption that was analysed |
-| **Timestamp** | UTC time the analysis was completed |
-| **Type** | Disruption category |
-| **Risk** | Overall risk score from that run |
-| **Actions** | Number of actions generated |
-| **Rec** | Name of the scenario the AI recommended |
+---
+
+### Tab 5 — SC Graph
+
+Visualizes your entire supply chain dependency map in a live, interactive graph architecture.
+
+| Layer | What it shows |
+| --- | --- |
+| **Suppliers** | Left column, displays all active suppliers (e.g., ShenZhen MicroElec), origin countries, and sole-source statuses. |
+| **Components** | Middle column, maps exact parts (e.g., MCU-3200, PWR-IC-500) directly to their suppliers. |
+| **Product Lines** | Right column, ties components into final products (e.g., ADAS ECU, BMS, EPS Controller). |
+
+**Live Disruption Overlays:** When an analysis runs, the graph dynamically updates to highlight disrupted nodes and severed connections in red. This provides an instant visual understanding of a disruption's blast radius across your entire product portfolio.
 
 ---
 
 ### Bottom Bar — Disruption Presets
 
-Five pre-configured disruption scenarios that load instantly without requiring real news data. Useful for demonstrations, training, and testing. Cards are disabled (greyed out) while an analysis is in progress.
-
-| Preset | Type | Severity |
-|---|---|---|
-| **Red Sea Crisis** | Geopolitical | Critical |
-| **Taiwan Strait** | Geopolitical | Critical |
-| **Rotterdam Strike** | Logistics | High |
-| **Korea Earthquake** | Natural Disaster | High |
-| **Supplier Insolvency** | Supplier Failure | Critical |
+Pre-configured disruption scenarios that load instantly without requiring real news data. Useful for demonstrations, training, and testing.
 
 ---
 
@@ -354,7 +362,7 @@ Five pre-configured disruption scenarios that load instantly without requiring r
 ### Supplier Fields
 
 | Field | Type | Description |
-|---|---|---|
+| --- | --- | --- |
 | `id` | String | Internal identifier (e.g. `SUP-001`) |
 | `name` | String | Company name |
 | `country` | String | Country of origin |
@@ -368,7 +376,7 @@ Five pre-configured disruption scenarios that load instantly without requiring r
 ### Inventory Fields
 
 | Field | Type | Description |
-|---|---|---|
+| --- | --- | --- |
 | `component_id` | String | Part number |
 | `component_name` | String | Human-readable part description |
 | `current_stock` | Integer | Units currently on hand |
@@ -377,71 +385,34 @@ Five pre-configured disruption scenarios that load instantly without requiring r
 | `unit_cost_eur` | Float | Cost per unit in EUR, used for financial exposure calculations |
 | `supplier_ids` | List | Which suppliers can provide this component |
 
-### Risk Score Interpretation
-
-| Score | Colour | Meaning |
-|---|---|---|
-| 0–29 | Green | Low risk — disruption has minimal operational impact |
-| 30–49 | Green | Moderate risk — monitor closely, some mitigations advisable |
-| 50–74 | Orange | High risk — active mitigation required |
-| 75–100 | Red | Critical — immediate escalation and executive involvement required |
-
 ---
 
 ## Mock Data Reference
 
-The application ships with a pre-configured company and supply chain to demonstrate all features without needing live data.
+The application ships with a pre-configured global supply chain encompassing multiple regional branches to demonstrate the platform's multi-tier handling.
 
-### Company: Precision AutoTech GmbH
+### Companies
 
-```
-Name:          Precision AutoTech GmbH
-Country:       Germany
-Industry:      Automotive Parts
-Annual Revenue: EUR 85,000,000
-Risk Appetite: Low
-Product Lines: Advanced Driver Assistance ECUs
-               Electric Power Steering Controllers
-               Battery Management Systems
-```
+1. **Precision AutoTech GmbH** (Germany, Automotive Parts, €85M Revenue)
+2. **Penang Motion Controls Sdn Bhd** (Malaysia, Industrial Electronics, €42M Revenue)
 
-### Suppliers
+### Regional Suppliers & Logistics
 
-| ID | Supplier | Country | Components | Lead Time | Sole Source |
-|---|---|---|---|---|---|
-| SUP-001 | ShenZhen MicroElec Co. | China | MCU-3200, ASIC-700 | 45 days | Yes (MCU-3200) |
-| SUP-002 | Taiwan Semi Supply Ltd. | Taiwan | PWR-IC-500, MOSFET-200N | 35 days | No |
-| SUP-003 | Bratislava Electronics s.r.o. | Slovakia | PCB-ASM-100, PCB-ASM-200 | 10 days | No |
-| SUP-004 | Seoul Precision Chips Inc. | South Korea | MEMS-ACC-50, MEMS-GYRO-30 | 40 days | Yes (MEMS sensors) |
+The agent evaluates highly complex routing spanning multiple global zones:
 
-**Shipping routes:** SUP-001, SUP-002, and SUP-004 all route through the **Red Sea / Suez Canal**. A Red Sea closure therefore exposes 75% of the supplier base simultaneously. SUP-003 ships by road freight through Central Europe and is unaffected by maritime disruptions.
-
-### Inventory
-
-| Component | Description | Stock | Use/Day | Days on Hand | Safety Stock |
-|---|---|---|---|---|---|
-| MCU-3200 | Automotive Microcontroller | 3,000 units | 100/day | **30 days** | 14 days |
-| ASIC-700 | Application-Specific IC | 2,000 units | 50/day | **40 days** | 14 days |
-| PWR-IC-500 | Power Management IC | 5,000 units | 80/day | **62 days** | 14 days |
-| MOSFET-200N | N-Channel MOSFET 200V | 8,000 units | 120/day | **66 days** | 14 days |
-| PCB-ASM-100 | PCB Assembly Type 100 | 1,500 units | 60/day | **25 days** | 7 days |
-| PCB-ASM-200 | PCB Assembly Type 200 | 1,200 units | 40/day | **30 days** | 7 days |
-| MEMS-ACC-50 | MEMS Accelerometer 50g | 4,000 units | 70/day | **57 days** | 14 days |
-| MEMS-GYRO-30 | MEMS Gyroscope 30°/s | 3,500 units | 60/day | **58 days** | 14 days |
-
-**Critical observation:** MCU-3200 has only 30 days of stock from SUP-001 (sole source, 45-day lead time). Any disruption lasting longer than 30 days causes a production stoppage with no recovery path without emergency sourcing.
+* **German Inbound:** Suppliers from China, Taiwan, Slovakia, and South Korea routing through the Red Sea, Suez Canal, and Central European road freight.
+* **Malaysian Inbound:** Suppliers from the United States, China, Taiwan, and local Malaysian facilities routing through the Pacific Ocean and Strait of Malacca.
 
 ### Preset Disruption Scenarios
 
-**Red Sea Crisis** — The highest-impact scenario. SUP-001, SUP-002, and SUP-004 all route through the Red Sea. With a 3–6 month closure, all three lose their primary shipping lane simultaneously. The AI typically returns risk scores of 80–90 and recommends Cape of Good Hope rerouting combined with emergency buffer stock procurement.
+The built-in intelligence can interpret cascading effects across different geographies:
 
-**Taiwan Strait** — Affects SUP-002 (Taiwan Semi Supply). Blocks Power ICs and MOSFETs. PWR-IC-500 and MOSFET-200N have 62 and 66 days of stock respectively, giving more response time. Risk scores typically 65–80.
-
-**Rotterdam Strike** — Affects all three Asian suppliers simultaneously since Rotterdam is their European entry point. However, it is typically shorter in duration (4 weeks) and Hamburg/Antwerp alternatives exist. Risk scores typically 60–75.
-
-**Korea Earthquake** — Exclusively affects SUP-004 (sole source for MEMS sensors). MEMS-ACC-50 and MEMS-GYRO-30 have 57–58 days of stock with a 40-day lead time and 3–4 week port closure, creating a very tight window. Risk scores typically 70–85.
-
-**Supplier Insolvency** — Most severe scenario. SUP-001 files for insolvency immediately, halting all shipments with zero notice. MCU-3200 (sole-sourced, 30 days stock, 45-day lead time) faces immediate production stoppage risk. No alternative supplier exists. Risk scores typically 90–100 with mandatory escalation.
+* **Red Sea Crisis** — Critical multi-supplier failure. Routes through the Suez Canal are halted, severing 75% of Precision AutoTech's Asian supply base simultaneously.
+* **Taiwan Strait Blockade** — Geopolitical risk impacting power ICs and sensors from Taiwan. Evaluates Pacific rerouting scenarios.
+* **Rotterdam Strike** — Logistics bottleneck affecting all Asian imports to Germany, requiring alternate rail/port diversion.
+* **Supplier Insolvency** — Immediate, total loss of a sole-source supplier in China with zero notice, generating mandatory escalations.
+* **US Upstream Tariff Shock** — Evaluates cost-spikes and compliance friction for the Malaysian branch importing American FPGAs.
+* **Monsoon Flooding** — Regional natural disaster evaluating both inbound and outbound capacity reductions simultaneously in Penang.
 
 ---
 
@@ -449,77 +420,23 @@ Product Lines: Advanced Driver Assistance ECUs
 
 ### API Key
 
-Set `GEMINI_API_KEY` as an environment variable or in a `.env` file in the project directory. The key is never logged or stored in the database.
+Set `GEMINI_API_KEY` as an environment variable *during the compile step*. It is hard-coded into the resulting binary and never logged or stored in the database.
 
 ### HITL Thresholds
 
 Adjustable at runtime in the Actions tab without restarting the application:
 
 | Setting | Default | Effect |
-|---|---|---|
+| --- | --- | --- |
 | Auto-approve below | **30** | Actions from analyses with risk < 30 are automatically approved |
 | Escalate above | **75** | Analyses with risk > 75 automatically add a mandatory escalation action |
 
 ### Database
 
-Analysis history is persisted to `scraa_data.db` (SQLite, WAL mode) in the directory from which the application is launched. To start fresh, delete this file. The application runs normally without it — history simply will not persist.
+Analysis history is persisted to `scraa_data.db` (SQLite, WAL mode) in the directory from which the application is launched. To start fresh, simply delete this file.
 
 ### News Monitor
 
-The GDELT news monitor polls every **5 minutes** with a **confidence threshold of 0.70**. Headlines classified by the AI with confidence below 70% are silently discarded. Only headlines the AI believes represent a genuine supply chain disruption trigger the alert band.
+The GDELT news monitor polls every **5 minutes** with a **confidence threshold of 0.70**. Headlines classified by the AI with confidence below 70% are silently discarded.
 
 ---
-
-## Architecture
-
-```
-hackthon/
-├── crates/
-│   ├── core/                        # Business logic (no UI dependency)
-│   │   └── src/
-│   │       ├── agent/
-│   │       │   ├── mod.rs           # Orchestrator: runs the 5-layer pipeline
-│   │       │   ├── perception.rs    # Layer 1: supplier/route matching + LLM classification
-│   │       │   ├── risk.rs          # Layer 2: deterministic calculations + LLM scoring
-│   │       │   ├── planning.rs      # Layer 3: mitigation scenario generation
-│   │       │   ├── action.rs        # Layer 4: concrete action generation
-│   │       │   ├── memory.rs        # Layer 5: memory entry creation
-│   │       │   └── transparency.rs  # Reasoning step helpers
-│   │       ├── gemini.rs            # Gemini 2.5 Flash API client (typed + raw)
-│   │       ├── models.rs            # All domain types (Supplier, Inventory, Risk, etc.)
-│   │       ├── mock_data.rs         # Pre-built company, suppliers, inventory, disruptions
-│   │       ├── news_monitor.rs      # GDELT polling + Gemini headline classification
-│   │       ├── persistence.rs       # SQLite read/write (WAL mode, parameterised queries)
-│   │       └── state.rs             # Shared app state (Arc<RwLock<AppState>>)
-│   │
-│   └── ui/                          # GUI layer
-│       ├── src/main.rs              # Tokio runtime, event wiring, UI callbacks
-│       └── ui/main.slint            # Slint declarative UI definition
-│
-└── Cargo.toml                       # Workspace manifest
-```
-
-### Key Technology Choices
-
-| Component | Technology | Reason |
-|---|---|---|
-| Language | Rust | Memory safety, zero-cost abstractions, single-binary deployment |
-| GUI | Slint 1.13 | Native rendering, declarative UI, no Electron/WebView overhead |
-| Async runtime | Tokio | Agent pipeline runs concurrently without blocking the UI thread |
-| AI | Gemini 2.5 Flash | Low latency, strong JSON mode reliability, free tier available |
-| Database | SQLite (rusqlite, bundled) | Zero-dependency persistence, WAL mode for concurrent read/write |
-| HTTP | reqwest (rustls) | No OpenSSL dependency, cross-platform TLS |
-
-### Threading Model
-
-```
-Main Thread (Slint)          Tokio Runtime
-      │                            │
-      │    50ms poll timer         │
-      │◄── read mpsc channel ──────│◄── AgentOrchestrator (per disruption)
-      │                            │◄── NewsMonitor (continuous, 5min interval)
-      │
-      └── All UI mutations happen here (Slint is single-threaded)
-```
-
-The UI thread never blocks. The agent and news monitor run in Tokio tasks and communicate back via an unbounded mpsc channel. The 50ms timer drains the channel and updates Slint properties on the main thread.
