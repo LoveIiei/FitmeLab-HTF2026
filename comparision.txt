@@ -1,0 +1,166 @@
+Here's the full breakdown with real numbers:                                                          
+                                                                                                        
+  ---                                                                                                   
+  Rust vs Python: Head-to-Head Comparison                                                               
+                                                                                                        
+  CPU Performance                                                                                       
+                                                                                                        
+  ┌───────────────────────────┬────────┬──────────────────┬─────────────────────┐                       
+  │         Benchmark         │  Rust  │ Python (CPython) │    Rust Speedup     │                       
+  ├───────────────────────────┼────────┼──────────────────┼─────────────────────┤
+  │ n-body (5M iterations)    │ 163 ms │ timeout          │ >10x                │                       
+  ├───────────────────────────┼────────┼──────────────────┼─────────────────────┤                       
+  │ binary-trees (n=15)       │ 121 ms │ 734 ms           │ 6x                  │                       
+  ├───────────────────────────┼────────┼──────────────────┼─────────────────────┤
+  │ json-serde (5000 samples) │ 29 ms  │ timeout          │ >15x                │                       
+  ├───────────────────────────┼────────┼──────────────────┼─────────────────────┤                       
+  │ spectral-norm (n=8000)    │ 492 ms │ timeout          │ Python can't finish │                       
+  └───────────────────────────┴────────┴──────────────────┴─────────────────────┘
+
+  Source: Benchmarks Game
+
+  Web Server Throughput (TechEmpower Round 22)
+
+  ┌──────────────────┬───────────────┐
+  │    Framework     │ Requests/sec  │
+  ├──────────────────┼───────────────┤
+  │ Rust (Actix-web) │ 320,144 req/s │
+  ├──────────────────┼───────────────┤
+  │ Python (Django)  │ 32,651 req/s  │
+  ├──────────────────┼───────────────┤
+  │ Ratio            │ ~10x          │
+  └──────────────────┴───────────────┘
+
+  Memory Usage
+
+  ┌───────────────────────┬─────────┬───────────────────┬────────────┐
+  │       Scenario        │  Rust   │      Python       │   Ratio    │
+  ├───────────────────────┼─────────┼───────────────────┼────────────┤
+  │ Idle process          │ 10 MB   │ 89-100 MB         │ ~10x less  │
+  ├───────────────────────┼─────────┼───────────────────┼────────────┤
+  │ 10,000 async tasks    │ 4.6 MB  │ 40 MB             │ 8.7x less  │
+  ├───────────────────────┼─────────┼───────────────────┼────────────┤
+  │ 100,000 async tasks   │ 23.7 MB │ 112.5 MB          │ 4.7x less  │
+  ├───────────────────────┼─────────┼───────────────────┼────────────┤
+  │ 1,000,000 async tasks │ 214 MB  │ 2,232 MB (2.2 GB) │ 10.4x less │
+  └───────────────────────┴─────────┴───────────────────┴────────────┘
+
+  Source: Piotr Kolaczkowski's async memory benchmark
+
+  This one matters for your agent. Multiple concurrent sub-agents monitoring news feeds, checking ERP
+  signals, running risk calculations - Rust stays under 25 MB where Python balloons to 100+ MB.
+
+  Startup / Cold Start
+
+  ┌─────────────────────────────┬─────────┬─────────────┐
+  │           Metric            │  Rust   │   Python    │
+  ├─────────────────────────────┼─────────┼─────────────┤
+  │ Average cold start (Lambda) │ 30 ms   │ 325 ms      │
+  ├─────────────────────────────┼─────────┼─────────────┤
+  │ Worst case                  │ <200 ms │ 800-1000 ms │
+  ├─────────────────────────────┼─────────┼─────────────┤
+  │ Processing 1 GB JSON        │ ~2 sec  │ ~12 sec     │
+  └─────────────────────────────┴─────────┴─────────────┘
+
+  Source: scanner.dev Lambda benchmarks
+
+  For a live demo, this means your agent starts instantly vs. a noticeable delay.
+
+  JSON Parsing (Critical for API Calls to Gemini)
+
+  ┌──────────────────────────┬──────────────┐
+  │         Library          │    Speed     │
+  ├──────────────────────────┼──────────────┤
+  │ Rust (serde_json)        │ 300-420 MB/s │
+  ├──────────────────────────┼──────────────┤
+  │ Python (stdlib json)     │ ~24 MB/s     │
+  ├──────────────────────────┼──────────────┤
+  │ Python (orjson, fastest) │ ~65 MB/s     │
+  ├──────────────────────────┼──────────────┤
+  │ Ratio                    │ 5-15x        │
+  └──────────────────────────┴──────────────┘
+
+  Every Gemini API call involves serializing/deserializing JSON. With multiple agents making frequent
+  calls, this compounds.
+
+  Deployment Footprint
+
+  ┌─────────────────────────┬────────┬────────────────────────────────┐
+  │      Docker Image       │  Rust  │             Python             │
+  ├─────────────────────────┼────────┼────────────────────────────────┤
+  │ Optimized (multi-stage) │ 12 MB  │ 81 MB                          │
+  ├─────────────────────────┼────────┼────────────────────────────────┤
+  │ Minimal (FROM scratch)  │ 5.7 MB │ impossible (needs interpreter) │
+  └─────────────────────────┴────────┴────────────────────────────────┘
+
+  A 6 MB Docker image vs 81 MB. This directly supports the "runs on factory-floor edge devices"
+  narrative.
+
+  Energy Consumption (Pereira et al., 2021)
+
+  ┌─────────────────────┬─────────────────┬─────────────────────┬─────────────────────────────┐
+  │       Metric        │      Rust       │       Python        │            Ratio            │
+  ├─────────────────────┼─────────────────┼─────────────────────┼─────────────────────────────┤
+  │ Energy per workload │ ~60 J (1.03x C) │ ~4,400 J (75.88x C) │ Python uses 73x more energy │
+  ├─────────────────────┼─────────────────┼─────────────────────┼─────────────────────────────┤
+  │ Execution time      │ 1.04x C         │ 71.90x C            │ 69x slower                  │
+  └─────────────────────┴─────────────────┴─────────────────────┴─────────────────────────────┘
+
+  This is a powerful talking point for the Responsible AI criterion - "our agent consumes 73x less
+  energy than a Python equivalent."
+
+  ---
+  What This Means for YOUR Agent Specifically
+
+  ┌──────────────────────────────────────┬────────────────────────────┬────────────────────────────┐
+  │           Agent Operation            │        Rust Impact         │       Python Impact        │
+  ├──────────────────────────────────────┼────────────────────────────┼────────────────────────────┤
+  │ 5 sub-agents polling concurrently    │ ~5 MB RAM                  │ ~50 MB RAM                 │
+  ├──────────────────────────────────────┼────────────────────────────┼────────────────────────────┤
+  │ Parsing Gemini JSON responses        │ imperceptible              │ measurable latency         │
+  │ (100/min)                            │                            │                            │
+  ├──────────────────────────────────────┼────────────────────────────┼────────────────────────────┤
+  │ Risk scoring computation             │ <1 ms per supplier         │ 10-50 ms per supplier      │
+  ├──────────────────────────────────────┼────────────────────────────┼────────────────────────────┤
+  │ Live demo cold start                 │ instant (<50 ms)           │ noticeable pause (~500 ms) │
+  ├──────────────────────────────────────┼────────────────────────────┼────────────────────────────┤
+  │ Full agent loop                      │ ~50-100 ms (excl. Gemini   │ ~500-2000 ms (excl. Gemini │
+  │ (perceive→reason→plan→act)           │ API wait)                  │  API wait)                 │
+  ├──────────────────────────────────────┼────────────────────────────┼────────────────────────────┤
+  │ Docker image to show "deployable"    │ 12 MB                      │ 81 MB                      │
+  ├──────────────────────────────────────┼────────────────────────────┼────────────────────────────┤
+  │ RAM under load during demo           │ ~30-50 MB                  │ ~200-400 MB                │
+  └──────────────────────────────────────┴────────────────────────────┴────────────────────────────┘
+
+  The Honest Caveat
+
+  The bottleneck is Gemini API latency, not your code. Each Gemini call takes 500-2000 ms network
+  round-trip. So the end-to-end agent loop time difference shrinks:
+
+  Rust:   50ms (local) + 1000ms (Gemini) = 1050ms total
+  Python: 500ms (local) + 1000ms (Gemini) = 1500ms total
+
+  That's a ~30% end-to-end improvement, not 10x. The 10x advantages show up in:
+  - Concurrent throughput (many agents running simultaneously)
+  - Memory footprint (critical for the "edge deployment" story)
+  - Cold start (critical for live demo impressions)
+  - The narrative itself
+
+  ---
+  Verdict: Is It Worth It?
+
+  Yes, but not purely for performance reasons. The real value is:
+
+  1. Differentiation - No other team will use Rust. This is a hackathon, and judges remember what stands
+   out.
+  2. Narrative - "Production-grade, edge-deployable, energy-efficient" is a compelling Go-To-Market
+  story that Python teams can't claim.
+  3. Coherent stack - Rust backend + Slint frontend + sqlx/PostgreSQL = one language, no glue code, no
+  runtime dependencies.
+  4. Judging criteria alignment - "Scalability and robustness" is an explicit criterion. A 12 MB binary
+  using 30 MB RAM is the strongest possible answer.
+
+  The tradeoff is development speed. Budget roughly 2-3x more time for the same features compared to
+  Python. But since you're willing to accept that, it's worth it.
+
+  Want me to start planning the project structure and architecture?

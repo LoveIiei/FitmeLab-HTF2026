@@ -1,0 +1,16 @@
+[package]
+name = "scraa-ui"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+scraa-core = { path = "../core" }
+slint = "1.13"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+arboard = "3"
+chrono = { version = "0.4", features = ["serde"] }
+
+[build-dependencies]
+slint-build = "1.13"

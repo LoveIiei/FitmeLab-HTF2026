@@ -1,0 +1,3360 @@
+// ── Data Structs ──
+
+export struct UiAffectedSupplier {
+    supplier_name: string,
+    components: string,
+    days_of_stock: int,
+    is_sole_source: bool,
+    impact_level: string,
+    health_score: int,
+}
+
+export struct UiScenario {
+    id: string,
+    name: string,
+    description: string,
+    cost: string,
+    delay_days: int,
+    service_level: string,
+    is_recommended: bool,
+    trade_off_score: int,
+}
+
+export struct UiAction {
+    id: string,
+    action_type: string,
+    priority: string,
+    status: string,
+    title: string,
+    detail: string,
+    target: string,
+}
+
+export struct UiReasoningStep {
+    step_number: int,
+    layer: string,
+    input_summary: string,
+    output_summary: string,
+    confidence: string,
+    duration_ms: string,
+    llm_prompt: string,
+    llm_response: string,
+}
+
+export struct UiDisruptionPreset {
+    id: string,
+    name: string,
+    disruption_type: string,
+    severity: string,
+    affected_region: string,
+    selected: bool,
+}
+
+export struct UiHistoryEntry {
+    id: string,
+    timestamp: string,
+    disruption_title: string,
+    disruption_type: string,
+    risk_score: int,
+    actions_count: int,
+    recommended_scenario: string,
+}
+
+export struct UiNewsAlert {
+    id: string,
+    headline: string,
+    disruption_type: string,
+    severity: string,
+}
+
+export struct UiErpSignal {
+    component_id: string,
+    component_name: string,
+    current_stock: int,
+    daily_consumption: int,
+    days_of_stock: int,
+    safety_stock_days: int,
+    status: string,
+    reorder_needed: bool,
+    is_affected: bool,
+}
+
+export struct UiBufferRecommendation {
+    component_id: string,
+    component_name: string,
+    current_days: int,
+    recommended_days: int,
+    deficit_days: int,
+    deficit_units: int,
+    cost_to_fill: string,
+    urgency: string,
+}
+
+export struct UiReallocationOption {
+    component_id: string,
+    component_name: string,
+    affected_supplier: string,
+    is_sole_source: bool,
+    alternative_name: string,
+    alternative_type: string,
+    lead_time_delta_str: string,
+    lead_time_level: string,   // "high" | "medium" | "low" for coloring
+    cost_premium_pct: string,
+    feasibility: string,
+    recommendation: string,
+}
+
+export struct UiBiasCheck {
+    name: string,
+    passed: bool,
+    detail: string,
+}
+
+// ── Main Window ──
+
+export component MainWindow inherits Window {
+    title: "SCRAA - Supply Chain Resilience Autonomous Agent";
+    preferred-width: 1200px;
+    preferred-height: 800px;
+    background: #1a1a2e;
+
+    // Properties
+    in-out property <string> agent-status: "Agent idle";
+    in-out property <int> current-tab: 0;
+    in-out property <bool> agent-running: false;
+
+    // Risk dashboard props
+    in-out property <int> risk-score: 0;
+    in-out property <string> risk-reasoning: "";
+    in-out property <int> production-days-at-risk: 0;
+    in-out property <string> revenue-at-risk: "EUR 0";
+    in-out property <int> supplier-health-score: 0;
+    in-out property <[UiAffectedSupplier]> affected-suppliers: [];
+
+    // Scenarios
+    in-out property <[UiScenario]> scenarios: [];
+
+    // Actions
+    in-out property <[UiAction]> actions: [];
+
+    // Reasoning
+    in-out property <[UiReasoningStep]> reasoning-steps: [];
+
+    // Disruption presets
+    in-out property <[UiDisruptionPreset]> disruption-presets: [];
+
+    // History
+    in-out property <[UiHistoryEntry]> history-runs: [];
+
+    // News monitor
+    in-out property <string> news-monitor-status: "";
+    in-out property <[UiNewsAlert]> news-alerts: [];
+
+    // HITL thresholds
+    in-out property <int> auto-approve-threshold: 30;
+    in-out property <int> escalation-threshold: 75;
+
+    // ERP signals
+    in-out property <[UiErpSignal]> erp-signals: [];
+
+    // Buffer recommendations
+    in-out property <[UiBufferRecommendation]> buffer-recommendations: [];
+
+    // Trade-off weights
+    in-out property <int> cost-weight: 5;
+    in-out property <int> speed-weight: 5;
+    in-out property <int> service-weight: 5;
+
+    // Supplier reallocation
+    in-out property <[UiReallocationOption]> reallocation-options: [];
+
+    // Responsible AI bias validation
+    in-out property <[UiBiasCheck]> bias-checks: [];
+
+    // Memory insights
+    in-out property <string> memory-total-runs: "";
+    in-out property <string> memory-common-type: "";
+    in-out property <string> memory-avg-risk: "";
+    in-out property <string> memory-top-supplier: "";
+
+    // Action detail modal
+    in-out property <bool> modal-visible: false;
+    in-out property <UiAction> modal-action: {
+        id: "", action_type: "", priority: "", status: "",
+        title: "No action selected", detail: "", target: "",
+    };
+    in-out property <string> modal-edit-text: "";
+
+    // History replay
+    in-out property <string> history-mode-label: "";
+
+    // Compound disruption
+    in-out property <int> compound-count: 0;
+
+    // Repeat-risk warning
+    in-out property <string> repeat-risk-warning: "";
+
+    // Export feedback
+    in-out property <string> export-message: "";
+
+    // Supply chain graph node states (supplier)
+    in-out property <bool> g-sup1-affected: false;
+    in-out property <bool> g-sup2-affected: false;
+    in-out property <bool> g-sup3-affected: false;
+    in-out property <bool> g-sup4-affected: false;
+    // Supply chain graph node states (component)
+    in-out property <bool> g-mcu-affected: false;
+    in-out property <bool> g-asic-affected: false;
+    in-out property <bool> g-pwr-affected: false;
+    in-out property <bool> g-mos-affected: false;
+    in-out property <bool> g-pcb1-affected: false;
+    in-out property <bool> g-pcb2-affected: false;
+    in-out property <bool> g-acc-affected: false;
+    in-out property <bool> g-gyro-affected: false;
+
+    // Callbacks
+    callback select-disruption(string);
+    callback toggle-preset-selection(string);
+    callback analyze-compound();
+    callback approve-action(string);
+    callback reject-action(string);
+    callback analyze-news-disruption(string);
+    callback dismiss-news-disruption(string);
+    callback update-thresholds(int, int);
+    callback update-trade-off-weights(int, int, int);
+    callback save-action-edit(string, string);
+    callback load-history-run(string);
+    callback export-markdown();
+
+    VerticalLayout {
+        // ── Header ──
+        Rectangle {
+            height: 60px;
+            background: #16213e;
+
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 16px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    Text {
+                        text: "SCRAA";
+                        color: #00d4ff;
+                        font-size: 22px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "Supply Chain Resilience Agent";
+                        color: #8892b0;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: end;
+
+                    // History mode badge
+                    if history-mode-label != "": Rectangle {
+                        height: 26px;
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        background: #ffa50033;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: #ffa50066;
+
+                        HorizontalLayout {
+                            spacing: 5px;
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            alignment: center;
+
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 4px;
+                                background: #ffa500;
+                            }
+
+                            Text {
+                                text: history-mode-label;
+                                color: #ffa500;
+                                font-size: 11px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                background: #ffa50022;
+                                border-radius: 3px;
+
+                                Text {
+                                    text: "✕";
+                                    color: #ffa500;
+                                    font-size: 11px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                TouchArea {
+                                    clicked => {
+                                        root.history-mode-label = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Export button
+                    if risk-score > 0: Rectangle {
+                        height: 26px;
+                        width: 80px;
+                        background: export-message != "" ? #00ff8822 : #00d4ff15;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: export-message != "" ? #00ff8855 : #00d4ff44;
+
+                        Text {
+                            text: export-message != "" ? export-message : "⬇ Export";
+                            color: export-message != "" ? #00ff88 : #00d4ff;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            clicked => { root.export-markdown(); }
+                        }
+                    }
+
+                    // News monitor status
+                    if news-monitor-status != "": HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+
+                        Text {
+                            text: news-monitor-status;
+                            color: #8892b0;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+
+                        Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: agent-running ? #ffd700 : (agent-status == "Analysis complete" ? #00ff88 : #555);
+                        }
+
+                        Text {
+                            text: agent-status;
+                            color: #ccd6f6;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Tab Bar ──
+        Rectangle {
+            height: 44px;
+            background: #0f3460;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                spacing: 4px;
+                alignment: start;
+
+                for tab[idx] in ["Risk Dashboard", "Scenarios", "Actions", "Reasoning", "History", "SC Graph"]: Rectangle {
+                    width: 150px;
+                    height: 36px;
+                    border-radius: 6px;
+                    background: current-tab == idx ? #1a1a2e : transparent;
+
+                    Text {
+                        text: tab;
+                        color: current-tab == idx ? #00d4ff : #8892b0;
+                        font-size: 13px;
+                        font-weight: current-tab == idx ? 600 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        clicked => { current-tab = idx; }
+                    }
+                }
+            }
+        }
+
+        // ── News Alert Band ──
+        if news-alerts.length > 0: Rectangle {
+            background: #2a1800;
+            border-width: 1px;
+            border-color: #ffa500;
+
+            VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+
+                for alert in news-alerts: HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        horizontal-stretch: 1;
+
+                        Text {
+                            text: alert.headline;
+                            color: #ffd700;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+
+                        Rectangle {
+                            width: 100px;
+                            height: 22px;
+                            background: #0f346044;
+                            border-radius: 4px;
+
+                            Text {
+                                text: alert.disruption-type;
+                                color: #00d4ff;
+                                font-size: 10px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Rectangle {
+                            width: 70px;
+                            height: 22px;
+                            background: alert.severity == "critical" ? #ff444433 : #ffa50033;
+                            border-radius: 4px;
+
+                            Text {
+                                text: alert.severity;
+                                color: alert.severity == "critical" ? #ff4444 : #ffa500;
+                                font-size: 10px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: end;
+
+                        Rectangle {
+                            width: 72px;
+                            height: 24px;
+                            background: #00d4ff22;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: #00d4ff55;
+
+                            Text {
+                                text: "Analyze";
+                                color: #00d4ff;
+                                font-size: 11px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                clicked => { analyze-news-disruption(alert.id); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 24px;
+                            height: 24px;
+                            background: #ff444422;
+                            border-radius: 4px;
+
+                            Text {
+                                text: "✕";
+                                color: #ff4444;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea {
+                                clicked => { dismiss-news-disruption(alert.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Content Area ──
+        Rectangle {
+            background: #1a1a2e;
+            vertical-stretch: 1;
+
+            // Tab 0: Risk Dashboard
+            if current-tab == 0: Flickable {
+                vertical-stretch: 1;
+                viewport-width: self.width;
+
+                VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                spacing: 16px;
+
+                // Risk Score Card
+                HorizontalLayout {
+                    spacing: 16px;
+
+                    Rectangle {
+                        width: 200px;
+                        height: 120px;
+                        background: #16213e;
+                        border-radius: 8px;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 4px;
+
+                            Text {
+                                text: "RISK SCORE";
+                                color: #8892b0;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: risk-score >= 0 ? "\{risk-score}/100" : "—";
+                                color: risk-score >= 75 ? #ff4444 : (risk-score >= 50 ? #ffa500 : (risk-score > 0 ? #00ff88 : #555));
+                                font-size: 36px;
+                                font-weight: 700;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 200px;
+                        height: 120px;
+                        background: #16213e;
+                        border-radius: 8px;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 4px;
+
+                            Text {
+                                text: "DAYS AT RISK";
+                                color: #8892b0;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: production-days-at-risk > 0 ? "\{production-days-at-risk}" : "—";
+                                color: production-days-at-risk > 14 ? #ff4444 : (production-days-at-risk > 7 ? #ffa500 : #ccd6f6);
+                                font-size: 36px;
+                                font-weight: 700;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 250px;
+                        height: 120px;
+                        background: #16213e;
+                        border-radius: 8px;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 4px;
+
+                            Text {
+                                text: "REVENUE AT RISK";
+                                color: #8892b0;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: revenue-at-risk;
+                                color: #ff4444;
+                                font-size: 28px;
+                                font-weight: 700;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 120px;
+                        background: #16213e;
+                        border-radius: 8px;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 4px;
+
+                            Text {
+                                text: "SUPPLIER HEALTH";
+                                color: #8892b0;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: supplier-health-score > 0 ? "\{supplier-health-score}%" : "—";
+                                color: supplier-health-score >= 90 ? #00ff88 : (supplier-health-score >= 70 ? #ffa500 : (supplier-health-score > 0 ? #ff4444 : #555));
+                                font-size: 36px;
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: supplier-health-score >= 90 ? "Healthy" : (supplier-health-score >= 70 ? "At Risk" : (supplier-health-score > 0 ? "Critical" : ""));
+                                color: supplier-health-score >= 90 ? #00ff88 : (supplier-health-score >= 70 ? #ffa500 : #ff4444);
+                                font-size: 12px;
+                            }
+                        }
+                    }
+                }
+
+                // ── ERP Inventory Signals ──
+                if erp-signals.length > 0: Rectangle {
+                    background: #16213e;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "ERP Inventory Signals";
+                                color: #ccd6f6;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 40px;
+                                height: 18px;
+                                background: #00ff8822;
+                                border-radius: 4px;
+
+                                Text {
+                                    text: "LIVE";
+                                    color: #00ff88;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Header row
+                        HorizontalLayout {
+                            height: 20px;
+                            spacing: 4px;
+                            padding-left: 4px;
+
+                            Text { width: 200px; text: "Component"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                            Text { width: 70px; text: "Stock"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: right; }
+                            Text { width: 70px; text: "Use/Day"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: right; }
+                            Text { width: 140px; text: "Days Remaining"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                            Text { width: 70px; text: "Status"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                            Text { width: 60px; text: "Reorder"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                        }
+
+                        for sig in erp-signals: Rectangle {
+                            height: 36px;
+                            background: sig.is-affected ? #ff444411 : transparent;
+                            border-radius: 4px;
+                            border-width: sig.is-affected ? 1px : 0px;
+                            border-color: sig.is-affected ? #ff444444 : transparent;
+                            clip: true;
+
+                            HorizontalLayout {
+                                spacing: 4px;
+                                padding-left: 4px;
+                                alignment: start;
+
+                                Text {
+                                    width: 200px;
+                                    text: sig.component-name;
+                                    color: sig.is-affected ? #ffa500 : #ccd6f6;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    width: 70px;
+                                    text: "\{sig.current-stock}";
+                                    color: #ccd6f6;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    width: 70px;
+                                    text: "\{sig.daily-consumption}";
+                                    color: #8892b0;
+                                    font-size: 12px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+
+                                // Days remaining bar
+                                HorizontalLayout {
+                                    width: 140px;
+                                    spacing: 6px;
+                                    alignment: start;
+
+                                    Rectangle {
+                                        width: 80px;
+                                        height: 14px;
+                                        background: #0f3460;
+                                        border-radius: 3px;
+
+                                        Rectangle {
+                                            x: 0;
+                                            y: 0;
+                                            width: parent.width * clamp(sig.days-of-stock, 0, 90) / 90;
+                                            height: parent.height;
+                                            border-radius: 3px;
+                                            background: sig.status == "critical" ? #ff4444 : (sig.status == "warning" ? #ffa500 : #00ff88);
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "\{sig.days-of-stock}d";
+                                        color: sig.status == "critical" ? #ff4444 : (sig.status == "warning" ? #ffa500 : #00ff88);
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Status badge
+                                Rectangle {
+                                    width: 70px;
+                                    height: 20px;
+                                    background: sig.status == "critical" ? #ff444433 : (sig.status == "warning" ? #ffa50033 : #00ff8833);
+                                    border-radius: 4px;
+
+                                    Text {
+                                        text: sig.status;
+                                        color: sig.status == "critical" ? #ff4444 : (sig.status == "warning" ? #ffa500 : #00ff88);
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Reorder alert
+                                if sig.reorder-needed: Rectangle {
+                                    width: 60px;
+                                    height: 20px;
+                                    background: #ff444433;
+                                    border-radius: 4px;
+
+                                    Text {
+                                        text: "REORDER";
+                                        color: #ff4444;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Affected Suppliers
+                Text {
+                    text: "Affected Suppliers";
+                    color: #ccd6f6;
+                    font-size: 16px;
+                    font-weight: 600;
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+
+                    for supplier in affected-suppliers: Rectangle {
+                            min-height: 72px;
+                            background: #16213e;
+                            border-radius: 6px;
+                            border-width: supplier.is_sole_source ? 1px : 0px;
+                            border-color: supplier.is_sole_source ? #ff4444 : transparent;
+                            clip: true;
+
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 16px;
+
+                                VerticalLayout {
+                                    width: 250px;
+                                    spacing: 2px;
+
+                                    Text {
+                                        text: supplier.supplier_name;
+                                        color: #ccd6f6;
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: supplier.components;
+                                        color: #8892b0;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    width: 120px;
+                                    spacing: 2px;
+
+                                    Text { text: "Stock Days"; color: #8892b0; font-size: 11px; }
+                                    Text {
+                                        text: "\{supplier.days_of_stock}";
+                                        color: supplier.days_of_stock < 30 ? #ff4444 : #ccd6f6;
+                                        font-size: 18px;
+                                        font-weight: 600;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    width: 120px;
+                                    spacing: 2px;
+
+                                    Text { text: "Impact"; color: #8892b0; font-size: 11px; }
+                                    Text {
+                                        text: supplier.impact_level;
+                                        color: supplier.impact_level == "Critical" ? #ff4444 : (supplier.impact_level == "High" ? #ffa500 : #ffd700);
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    width: 120px;
+                                    spacing: 2px;
+
+                                    Text { text: "Health"; color: #8892b0; font-size: 11px; }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+
+                                        Rectangle {
+                                            width: 60px;
+                                            height: 14px;
+                                            background: #0f3460;
+                                            border-radius: 3px;
+
+                                            Rectangle {
+                                                x: 0;
+                                                y: 0;
+                                                width: parent.width * clamp(supplier.health-score, 0, 100) / 100;
+                                                height: parent.height;
+                                                border-radius: 3px;
+                                                background: supplier.health-score >= 90 ? #00ff88 : (supplier.health-score >= 70 ? #ffa500 : #ff4444);
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "\{supplier.health_score}%";
+                                            color: supplier.health-score >= 90 ? #00ff88 : (supplier.health-score >= 70 ? #ffa500 : #ff4444);
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                if supplier.is_sole_source: Rectangle {
+                                    width: 90px;
+                                    height: 24px;
+                                    background: #ff444433;
+                                    border-radius: 4px;
+
+                                    Text {
+                                        text: "SOLE SOURCE";
+                                        color: #ff4444;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                // ── Buffer Stock Strategy ──
+                if buffer-recommendations.length > 0: Rectangle {
+                    background: #16213e;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "Buffer Stock Strategy";
+                                color: #ccd6f6;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 115px;
+                                height: 18px;
+                                background: #00d4ff15;
+                                border-radius: 4px;
+
+                                Text {
+                                    text: "RECOMMENDATION";
+                                    color: #00d4ff;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Header row
+                        HorizontalLayout {
+                            height: 20px;
+                            spacing: 4px;
+                            padding-left: 4px;
+
+                            Text { width: 180px; text: "Component"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                            Text { width: 70px; text: "Current"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                            Text { width: 70px; text: "Needed"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                            Text { width: 130px; text: "Deficit"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                            Text { width: 100px; text: "Cost to Fill"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: right; }
+                            Text { width: 70px; text: "Urgency"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                        }
+
+                        for buf in buffer-recommendations: HorizontalLayout {
+                            height: 36px;
+                            spacing: 4px;
+                            padding-left: 4px;
+
+                            Text {
+                                width: 180px;
+                                text: buf.component-name;
+                                color: #ccd6f6;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                width: 70px;
+                                text: "\{buf.current-days}d";
+                                color: #8892b0;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                width: 70px;
+                                text: "\{buf.recommended-days}d";
+                                color: #00d4ff;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            // Deficit bar: current (filled) vs recommended (outline)
+                            HorizontalLayout {
+                                width: 130px;
+                                spacing: 6px;
+                                alignment: start;
+
+                                Rectangle {
+                                    width: 80px;
+                                    height: 14px;
+                                    background: #0f3460;
+                                    border-radius: 3px;
+                                    border-width: 1px;
+                                    border-color: #00d4ff44;
+
+                                    Rectangle {
+                                        x: 0;
+                                        y: 0;
+                                        width: buf.recommended-days > 0 ? parent.width * clamp(buf.current-days, 0, buf.recommended-days) / buf.recommended-days : parent.width;
+                                        height: parent.height;
+                                        border-radius: 3px;
+                                        background: buf.deficit-days > 14 ? #ff4444 : (buf.deficit-days > 0 ? #ffa500 : #00ff88);
+                                    }
+                                }
+
+                                Text {
+                                    text: buf.deficit-days > 0 ? "-\{buf.deficit-days}d" : "OK";
+                                    color: buf.deficit-days > 14 ? #ff4444 : (buf.deficit-days > 0 ? #ffa500 : #00ff88);
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Text {
+                                width: 100px;
+                                text: buf.cost-to-fill;
+                                color: buf.deficit-days > 0 ? #ffa500 : #8892b0;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+
+                            // Urgency badge
+                            Rectangle {
+                                width: 70px;
+                                height: 20px;
+                                background: buf.urgency == "critical" ? #ff444433 :
+                                            (buf.urgency == "high" ? #ffa50033 :
+                                            (buf.urgency == "medium" ? #ffd70033 : #00ff8833));
+                                border-radius: 4px;
+
+                                Text {
+                                    text: buf.urgency;
+                                    color: buf.urgency == "critical" ? #ff4444 :
+                                           (buf.urgency == "high" ? #ffa500 :
+                                           (buf.urgency == "medium" ? #ffd700 : #00ff88));
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Total cost summary
+                        Rectangle {
+                            height: 28px;
+                            background: #0f346033;
+                            border-radius: 4px;
+
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                alignment: space-between;
+
+                                Text {
+                                    text: "Total Buffer Cost";
+                                    color: #8892b0;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: "See individual costs above";
+                                    color: #ffa500;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── Supplier Reallocation Optimization ──
+                if reallocation-options.length > 0: Rectangle {
+                    background: #16213e;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "Supplier Reallocation Options";
+                                color: #ccd6f6;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 100px;
+                                height: 18px;
+                                background: #00ff8822;
+                                border-radius: 4px;
+
+                                Text {
+                                    text: "OPTIMIZATION";
+                                    color: #00ff88;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Header row
+                        HorizontalLayout {
+                            height: 20px;
+                            spacing: 4px;
+                            padding-left: 4px;
+
+                            Text { width: 160px; text: "Component"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                            Text { width: 170px; text: "Alternative Source"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                            Text { width: 80px; text: "Type"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                            Text { width: 70px; text: "Lead Δ"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                            Text { width: 65px; text: "Cost +%"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                            Text { width: 90px; text: "Feasibility"; color: #8892b0; font-size: 10px; font-weight: 600; horizontal-alignment: center; }
+                            Text { horizontal-stretch: 1; text: "Recommendation"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                        }
+
+                        for opt in reallocation-options: Rectangle {
+                            height: 36px;
+                            background: opt.is-sole-source ? #ff444411 : transparent;
+                            border-radius: 4px;
+                            border-width: opt.is-sole-source ? 1px : 0px;
+                            border-color: opt.is-sole-source ? #ff444444 : transparent;
+
+                            HorizontalLayout {
+                                spacing: 4px;
+                                padding-left: 4px;
+                                alignment: start;
+
+                                Text {
+                                    width: 160px;
+                                    text: opt.component-name;
+                                    color: opt.is-sole-source ? #ff4444 : #ccd6f6;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    width: 170px;
+                                    text: opt.alternative-name;
+                                    color: #00ff88;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                Rectangle {
+                                    width: 80px;
+                                    height: 22px;
+                                    background: opt.alternative-type == "Spot Market" ? #00ff8822 :
+                                                (opt.alternative-type == "Internal Qualification" ? #00d4ff22 : #ffa50022);
+                                    border-radius: 3px;
+
+                                    Text {
+                                        text: opt.alternative-type == "Spot Market" ? "Spot" :
+                                              (opt.alternative-type == "Internal Qualification" ? "Internal" : "Emergency");
+                                        color: opt.alternative-type == "Spot Market" ? #00ff88 :
+                                               (opt.alternative-type == "Internal Qualification" ? #00d4ff : #ffa500);
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Text {
+                                    width: 70px;
+                                    text: opt.lead-time-delta-str;
+                                    color: opt.lead-time-level == "high" ? #ff4444 :
+                                           (opt.lead-time-level == "medium" ? #ffa500 : #ffd700);
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    width: 65px;
+                                    text: opt.cost-premium-pct;
+                                    color: #ffa500;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 90px;
+                                    height: 22px;
+                                    background: opt.feasibility == "Immediate" ? #00ff8822 :
+                                                (opt.feasibility == "2-4 weeks" ? #00d4ff22 : #ffa50022);
+                                    border-radius: 3px;
+
+                                    Text {
+                                        text: opt.feasibility;
+                                        color: opt.feasibility == "Immediate" ? #00ff88 :
+                                               (opt.feasibility == "2-4 weeks" ? #00d4ff : #ffa500);
+                                        font-size: 9px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: opt.recommendation;
+                                    color: #8892b0;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Risk reasoning
+                if risk-reasoning != "": Rectangle {
+                    min-height: 80px;
+                    background: #16213e;
+                    border-radius: 6px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 4px;
+
+                        Text { text: "AI Analysis"; color: #00d4ff; font-size: 12px; font-weight: 600; }
+                        Text {
+                            text: risk-reasoning;
+                            color: #8892b0;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            }
+
+            // Tab 1: Scenarios
+            if current-tab == 1: Flickable {
+                vertical-stretch: 1;
+                viewport-width: self.width;
+
+                VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                spacing: 12px;
+
+                // ── Trade-off Simulation Panel ──
+                Rectangle {
+                    background: #16213e;
+                    border-radius: 8px;
+                    min-height: 80px;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "Trade-off Simulation";
+                                color: #ccd6f6;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 90px;
+                                height: 18px;
+                                background: #ffa50015;
+                                border-radius: 4px;
+
+                                Text {
+                                    text: "INTERACTIVE";
+                                    color: #ffa500;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 32px;
+                            alignment: start;
+
+                            // Cost priority
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                Text { text: "Cost Priority:"; color: #8892b0; font-size: 12px; vertical-alignment: center; }
+
+                                Rectangle {
+                                    width: 28px; height: 24px; background: #0f3460; border-radius: 4px;
+                                    Text { text: "\u{2212}"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { if (cost-weight > 1) { cost-weight -= 1; update-trade-off-weights(cost-weight, speed-weight, service-weight); } } }
+                                }
+
+                                Rectangle {
+                                    width: 36px; height: 24px; background: #ffa50022; border-radius: 4px;
+                                    Text { text: "\{cost-weight}"; color: #ffa500; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+
+                                Rectangle {
+                                    width: 28px; height: 24px; background: #0f3460; border-radius: 4px;
+                                    Text { text: "+"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { if (cost-weight < 10) { cost-weight += 1; update-trade-off-weights(cost-weight, speed-weight, service-weight); } } }
+                                }
+                            }
+
+                            // Speed priority
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                Text { text: "Speed Priority:"; color: #8892b0; font-size: 12px; vertical-alignment: center; }
+
+                                Rectangle {
+                                    width: 28px; height: 24px; background: #0f3460; border-radius: 4px;
+                                    Text { text: "\u{2212}"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { if (speed-weight > 1) { speed-weight -= 1; update-trade-off-weights(cost-weight, speed-weight, service-weight); } } }
+                                }
+
+                                Rectangle {
+                                    width: 36px; height: 24px; background: #00d4ff22; border-radius: 4px;
+                                    Text { text: "\{speed-weight}"; color: #00d4ff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+
+                                Rectangle {
+                                    width: 28px; height: 24px; background: #0f3460; border-radius: 4px;
+                                    Text { text: "+"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { if (speed-weight < 10) { speed-weight += 1; update-trade-off-weights(cost-weight, speed-weight, service-weight); } } }
+                                }
+                            }
+
+                            // Service priority
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                Text { text: "Service Priority:"; color: #8892b0; font-size: 12px; vertical-alignment: center; }
+
+                                Rectangle {
+                                    width: 28px; height: 24px; background: #0f3460; border-radius: 4px;
+                                    Text { text: "\u{2212}"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { if (service-weight > 1) { service-weight -= 1; update-trade-off-weights(cost-weight, speed-weight, service-weight); } } }
+                                }
+
+                                Rectangle {
+                                    width: 36px; height: 24px; background: #00ff8822; border-radius: 4px;
+                                    Text { text: "\{service-weight}"; color: #00ff88; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+
+                                Rectangle {
+                                    width: 28px; height: 24px; background: #0f3460; border-radius: 4px;
+                                    Text { text: "+"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { if (service-weight < 10) { service-weight += 1; update-trade-off-weights(cost-weight, speed-weight, service-weight); } } }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "Adjust weights to re-rank scenarios by cost, speed, or service level importance.";
+                            color: #8892b066;
+                            font-size: 11px;
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Mitigation Scenarios";
+                    color: #ccd6f6;
+                    font-size: 18px;
+                    font-weight: 600;
+                }
+
+                VerticalLayout {
+                    spacing: 12px;
+
+                    for scenario in scenarios: Rectangle {
+                            min-height: 160px;
+                            background: #16213e;
+                            border-radius: 8px;
+                            border-width: scenario.is_recommended ? 2px : 0px;
+                            border-color: scenario.is_recommended ? #00d4ff : transparent;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 8px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: scenario.name;
+                                        color: #ccd6f6;
+                                        font-size: 16px;
+                                        font-weight: 600;
+                                    }
+
+                                    if scenario.is_recommended: Rectangle {
+                                        width: 100px;
+                                        height: 22px;
+                                        background: #00d4ff33;
+                                        border-radius: 4px;
+
+                                        Text {
+                                            text: "RECOMMENDED";
+                                            color: #00d4ff;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    // Trade-off score badge
+                                    if scenario.trade_off_score > 0: Rectangle {
+                                        width: 70px;
+                                        height: 22px;
+                                        background: scenario.trade-off-score >= 70 ? #00ff8822 :
+                                                    (scenario.trade-off-score >= 40 ? #ffa50022 : #ff444422);
+                                        border-radius: 4px;
+
+                                        Text {
+                                            text: "Score: \{scenario.trade_off_score}";
+                                            color: scenario.trade-off-score >= 70 ? #00ff88 :
+                                                   (scenario.trade-off-score >= 40 ? #ffa500 : #ff4444);
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: scenario.description;
+                                    color: #8892b0;
+                                    font-size: 13px;
+                                    wrap: word-wrap;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 24px;
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+
+                                        Text { text: "Cost:"; color: #8892b0; font-size: 12px; }
+                                        Text { text: scenario.cost; color: #ffa500; font-size: 12px; font-weight: 600; }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+
+                                        Text { text: "Delay:"; color: #8892b0; font-size: 12px; }
+                                        Text { text: "\{scenario.delay_days} days"; color: #ccd6f6; font-size: 12px; font-weight: 600; }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+
+                                        Text { text: "SLA Impact:"; color: #8892b0; font-size: 12px; }
+                                        Text { text: scenario.service_level; color: #ccd6f6; font-size: 12px; font-weight: 600; }
+                                    }
+                                }
+
+                                // Trade-off score bar
+                                if scenario.trade_off_score > 0: HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
+
+                                    Text { text: "Utility:"; color: #8892b0; font-size: 11px; vertical-alignment: center; }
+
+                                    Rectangle {
+                                        width: 200px;
+                                        height: 10px;
+                                        background: #0f3460;
+                                        border-radius: 3px;
+
+                                        Rectangle {
+                                            x: 0;
+                                            y: 0;
+                                            width: parent.width * clamp(scenario.trade-off-score, 0, 100) / 100;
+                                            height: parent.height;
+                                            border-radius: 3px;
+                                            background: scenario.trade-off-score >= 70 ? #00ff88 :
+                                                        (scenario.trade-off-score >= 40 ? #ffa500 : #ff4444);
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "\{scenario.trade_off_score}/100";
+                                        color: #8892b0;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            }
+
+            // Tab 2: Actions
+            if current-tab == 2: Flickable {
+                vertical-stretch: 1;
+                viewport-width: self.width;
+
+                VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                spacing: 12px;
+
+                // ── Human-in-the-Loop Boundaries ──
+                Rectangle {
+                    min-height: 130px;
+                    background: #16213e;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #0f3460;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "Human-in-the-Loop Boundaries";
+                                color: #ccd6f6;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 100px;
+                                height: 20px;
+                                background: #00d4ff15;
+                                border-radius: 4px;
+
+                                Text {
+                                    text: "RESPONSIBLE AI";
+                                    color: #00d4ff;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // 3-zone colored bar
+                        Rectangle {
+                            height: 28px;
+                            border-radius: 4px;
+                            clip: true;
+
+                            HorizontalLayout {
+                                // Green: Auto-Approve zone (0 to auto-approve-threshold)
+                                Rectangle {
+                                    width: parent.width * auto-approve-threshold / 100;
+                                    background: #00ff8833;
+
+                                    Text {
+                                        text: "Auto-Approve";
+                                        color: #00ff88;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Amber: Require Approval zone
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: #ffa50033;
+
+                                    Text {
+                                        text: "Require Approval";
+                                        color: #ffa500;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Red: Escalate zone (escalation-threshold to 100)
+                                Rectangle {
+                                    width: parent.width * (100 - escalation-threshold) / 100;
+                                    background: #ff444433;
+
+                                    Text {
+                                        text: "Escalate";
+                                        color: #ff4444;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Threshold controls
+                        HorizontalLayout {
+                            spacing: 32px;
+                            alignment: start;
+
+                            // Auto-approve threshold control
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                Text {
+                                    text: "Auto-approve below:";
+                                    color: #8892b0;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 28px;
+                                    height: 24px;
+                                    background: #0f3460;
+                                    border-radius: 4px;
+
+                                    Text { text: "−"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+
+                                    TouchArea {
+                                        clicked => {
+                                            if (auto-approve-threshold >= 10) {
+                                                auto-approve-threshold -= 5;
+                                                update-thresholds(auto-approve-threshold, escalation-threshold);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 44px;
+                                    height: 24px;
+                                    background: #00ff8822;
+                                    border-radius: 4px;
+
+                                    Text {
+                                        text: "\{auto-approve-threshold}";
+                                        color: #00ff88;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 28px;
+                                    height: 24px;
+                                    background: #0f3460;
+                                    border-radius: 4px;
+
+                                    Text { text: "+"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+
+                                    TouchArea {
+                                        clicked => {
+                                            if (auto-approve-threshold + 10 <= escalation-threshold) {
+                                                auto-approve-threshold += 5;
+                                                update-thresholds(auto-approve-threshold, escalation-threshold);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Escalation threshold control
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                Text {
+                                    text: "Escalate above:";
+                                    color: #8892b0;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 28px;
+                                    height: 24px;
+                                    background: #0f3460;
+                                    border-radius: 4px;
+
+                                    Text { text: "−"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+
+                                    TouchArea {
+                                        clicked => {
+                                            if (escalation-threshold - 5 >= auto-approve-threshold + 5) {
+                                                escalation-threshold -= 5;
+                                                update-thresholds(auto-approve-threshold, escalation-threshold);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 44px;
+                                    height: 24px;
+                                    background: #ff444422;
+                                    border-radius: 4px;
+
+                                    Text {
+                                        text: "\{escalation-threshold}";
+                                        color: #ff4444;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 28px;
+                                    height: 24px;
+                                    background: #0f3460;
+                                    border-radius: 4px;
+
+                                    Text { text: "+"; color: #ccd6f6; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+
+                                    TouchArea {
+                                        clicked => {
+                                            if (escalation-threshold <= 95) {
+                                                escalation-threshold += 5;
+                                                update-thresholds(auto-approve-threshold, escalation-threshold);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Proposed Actions";
+                    color: #ccd6f6;
+                    font-size: 18px;
+                    font-weight: 600;
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+
+                    for act in actions: Rectangle {
+                            background: #16213e;
+                            border-radius: 6px;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 6px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+
+                                    Rectangle {
+                                        width: 80px;
+                                        height: 22px;
+                                        border-radius: 4px;
+                                        background: act.priority == "critical" ? #ff444433 : (act.priority == "high" ? #ffa50033 : #8892b033);
+
+                                        Text {
+                                            text: act.priority;
+                                            color: act.priority == "critical" ? #ff4444 : (act.priority == "high" ? #ffa500 : #8892b0);
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 100px;
+                                        height: 22px;
+                                        border-radius: 4px;
+                                        background: #0f346033;
+
+                                        Text {
+                                            text: act.action_type;
+                                            color: #00d4ff;
+                                            font-size: 10px;
+                                            font-weight: 600;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: act.title;
+                                        color: #ccd6f6;
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+
+                                    Rectangle {
+                                        width: 48px;
+                                        height: 22px;
+                                        background: #00d4ff22;
+                                        border-radius: 4px;
+
+                                        Text {
+                                            text: "View";
+                                            color: #00d4ff;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        TouchArea {
+                                            clicked => {
+                                                root.modal-action = act;
+                                                root.modal-edit-text = act.detail;
+                                                root.modal-visible = true;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: "Target: " + act.target;
+                                    color: #8892b0;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                }
+
+                                // Detail text clipped to fixed height to prevent bleed between cards
+                                Rectangle {
+                                    height: 90px;
+                                    clip: true;
+
+                                    Text {
+                                        width: parent.width;
+                                        text: act.detail;
+                                        color: #8892b0;
+                                        font-size: 12px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                if act.status == "proposed": HorizontalLayout {
+                                    spacing: 8px;
+
+                                    Rectangle {
+                                        width: 80px;
+                                        height: 30px;
+                                        background: #00ff8833;
+                                        border-radius: 4px;
+
+                                        Text {
+                                            text: "Approve";
+                                            color: #00ff88;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        TouchArea {
+                                            clicked => { approve-action(act.id); }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 80px;
+                                        height: 30px;
+                                        background: #ff444433;
+                                        border-radius: 4px;
+
+                                        Text {
+                                            text: "Reject";
+                                            color: #ff4444;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        TouchArea {
+                                            clicked => { reject-action(act.id); }
+                                        }
+                                    }
+                                }
+
+                                if act.status != "proposed": Rectangle {
+                                    width: 100px;
+                                    height: 24px;
+                                    background: act.status == "approved" ? #00ff8833 : #ff444433;
+                                    border-radius: 4px;
+
+                                    Text {
+                                        text: act.status == "approved" ? "APPROVED" : "REJECTED";
+                                        color: act.status == "approved" ? #00ff88 : #ff4444;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            }
+
+            // Tab 3: Reasoning Trace
+            if current-tab == 3: Flickable {
+                vertical-stretch: 1;
+                viewport-width: self.width;
+
+                VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                spacing: 12px;
+
+                Text {
+                    text: "Agent Reasoning Trace";
+                    color: #ccd6f6;
+                    font-size: 18px;
+                    font-weight: 600;
+                }
+
+                VerticalLayout {
+                    spacing: 12px;
+
+                    for step in reasoning-steps: Rectangle {
+                            // min-height: 120px;
+                            background: #16213e;
+                            border-radius: 6px;
+                            vertical-stretch: 0;
+                            // clip: true;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 6px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+
+                                    Rectangle {
+                                        width: 28px;
+                                        height: 28px;
+                                        border-radius: 14px;
+                                        background: #0f3460;
+
+                                        Text {
+                                            text: "\{step.step_number}";
+                                            color: #00d4ff;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: step.layer;
+                                        color: #00d4ff;
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        text: "(" + step.confidence + " confidence, " + step.duration_ms + "ms)";
+                                        color: #8892b0;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+
+                                    Text { text: "Input:"; color: #8892b0; font-size: 12px; font-weight: 600; }
+                                    Text { text: step.input_summary; color: #ccd6f6; font-size: 12px; wrap: word-wrap; }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+
+                                    Text { text: "Output:"; color: #8892b0; font-size: 12px; font-weight: 600; }
+                                    Text { text: step.output_summary; color: #00ff88; font-size: 12px; wrap: word-wrap; }
+                                }
+
+                                // LLM Response
+                                if step.llm_response != "": Rectangle {
+                                    background: #0f346033;
+                                    border-radius: 4px;
+                                    // min-height: 40px;
+                                    vertical-stretch: 0;
+                                    VerticalLayout {
+                                        padding: 8px;
+
+                                        Text { text: "LLM Response:"; color: #8892b0; font-size: 10px; font-weight: 600; }
+                                        Text {
+                                            text: step.llm_response;
+                                            color: #8892b0;
+                                            font-size: 11px;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                // ── Responsible AI Validation ──
+                if bias-checks.length > 0: Rectangle {
+                    background: #16213e;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "Responsible AI Validation";
+                                color: #ccd6f6;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 80px;
+                                height: 18px;
+                                background: #9b59b622;
+                                border-radius: 4px;
+
+                                Text {
+                                    text: "BIAS CHECK";
+                                    color: #9b59b6;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 6px;
+
+                            for chk in bias-checks: Rectangle {
+                                height: 40px;
+                                background: chk.passed ? #00ff8811 : #ff444411;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: chk.passed ? #00ff8833 : #ff444433;
+
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 10px;
+                                    alignment: start;
+
+                                    Rectangle {
+                                        width: 50px;
+                                        height: 22px;
+                                        background: chk.passed ? #00ff8833 : #ff444433;
+                                        border-radius: 3px;
+
+                                        Text {
+                                            text: chk.passed ? "PASS" : "WARN";
+                                            color: chk.passed ? #00ff88 : #ff4444;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Text {
+                                        width: 220px;
+                                        text: chk.name;
+                                        color: #ccd6f6;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: chk.detail;
+                                        color: #8892b0;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+
+            // Tab 4: History
+            if current-tab == 4: Flickable {
+                vertical-stretch: 1;
+                viewport-width: self.width;
+
+                VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                spacing: 12px;
+
+                Text {
+                    text: "Analysis History";
+                    color: #ccd6f6;
+                    font-size: 18px;
+                    font-weight: 600;
+                }
+
+                // ── AI Memory & Reflection Insights ──
+                if memory-total-runs != "": Rectangle {
+                    background: #16213e;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "AI Memory & Reflection";
+                                color: #ccd6f6;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle {
+                                width: 75px;
+                                height: 18px;
+                                background: #00d4ff15;
+                                border-radius: 4px;
+
+                                Text {
+                                    text: "LEARNING";
+                                    color: #00d4ff;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 24px;
+                            alignment: start;
+
+                            VerticalLayout {
+                                width: 110px;
+                                spacing: 3px;
+
+                                Text { text: "Total Analyses"; color: #8892b0; font-size: 11px; }
+                                Text { text: memory-total-runs; color: #00d4ff; font-size: 24px; font-weight: 700; }
+                            }
+
+                            VerticalLayout {
+                                width: 180px;
+                                spacing: 3px;
+
+                                Text { text: "Most Common Type"; color: #8892b0; font-size: 11px; }
+                                Text { text: memory-common-type; color: #ccd6f6; font-size: 14px; font-weight: 600; overflow: elide; }
+                            }
+
+                            VerticalLayout {
+                                width: 120px;
+                                spacing: 3px;
+
+                                Text { text: "Avg Risk Score"; color: #8892b0; font-size: 11px; }
+                                Text { text: memory-avg-risk; color: #ffa500; font-size: 24px; font-weight: 700; }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+
+                                Text { text: "Most Flagged Supplier"; color: #8892b0; font-size: 11px; }
+                                Text { text: memory-top-supplier; color: #ff4444; font-size: 13px; font-weight: 600; overflow: elide; }
+                            }
+                        }
+                    }
+                }
+
+                if history-runs.length == 0: Rectangle {
+                    height: 80px;
+                    background: #16213e;
+                    border-radius: 8px;
+
+                    Text {
+                        text: "No previous analyses. Select a disruption scenario to begin.";
+                        color: #8892b0;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+
+                    for run in history-runs: Rectangle {
+                            min-height: 84px;
+                            background: #16213e;
+                            border-radius: 6px;
+                            clip: true;
+
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 16px;
+
+                                VerticalLayout {
+                                    spacing: 3px;
+                                    horizontal-stretch: 1;
+
+                                    Text {
+                                        text: run.disruption_title;
+                                        color: #ccd6f6;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+
+                                    Text {
+                                        text: run.timestamp;
+                                        color: #8892b0;
+                                        font-size: 11px;
+                                    }
+
+                                    Text {
+                                        text: run.disruption_type;
+                                        color: #00d4ff;
+                                        font-size: 11px;
+                                    }
+
+                                    Text {
+                                        text: "Rec: " + run.recommended_scenario;
+                                        color: #8892b0;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    width: 80px;
+                                    spacing: 2px;
+                                    alignment: center;
+
+                                    Text { text: "Risk"; color: #8892b0; font-size: 11px; horizontal-alignment: center; }
+                                    Text {
+                                        text: "\{run.risk_score}/100";
+                                        color: run.risk_score >= 75 ? #ff4444 : (run.risk_score >= 50 ? #ffa500 : #00ff88);
+                                        font-size: 18px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    width: 70px;
+                                    spacing: 2px;
+                                    alignment: center;
+
+                                    Text { text: "Actions"; color: #8892b0; font-size: 11px; horizontal-alignment: center; }
+                                    Text {
+                                        text: "\{run.actions_count}";
+                                        color: #ccd6f6;
+                                        font-size: 18px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    width: 64px;
+                                    alignment: center;
+
+                                    Rectangle {
+                                        width: 60px;
+                                        height: 30px;
+                                        background: #00d4ff22;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: #00d4ff44;
+
+                                        Text {
+                                            text: "Load";
+                                            color: #00d4ff;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        TouchArea {
+                                            clicked => { root.load-history-run(run.id); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+            }
+        }
+
+        // ── Tab 5: SC Graph ──
+        if current-tab == 5: Flickable {
+            vertical-stretch: 1;
+            viewport-width: self.width;
+
+            VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                spacing: 12px;
+
+                // Header
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    Text {
+                        text: "Supply Chain Dependency Map";
+                        color: #ccd6f6;
+                        font-size: 18px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        width: 90px;
+                        height: 20px;
+                        background: #00d4ff15;
+                        border-radius: 4px;
+
+                        Text {
+                            text: "LIVE GRAPH";
+                            color: #00d4ff;
+                            font-size: 9px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Legend
+                HorizontalLayout {
+                    spacing: 20px;
+                    alignment: start;
+
+                    for item in [
+                        { color: #334466, label: "Healthy link" },
+                        { color: #ff4444, label: "Disrupted link" },
+                    ]: HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+
+                        Rectangle {
+                            width: 24px;
+                            height: 3px;
+                            background: item.color;
+                            y: 7px;
+                        }
+
+                        Text {
+                            text: item.label;
+                            color: #8892b0;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            border-radius: 3px;
+                            background: #ff444433;
+                            border-width: 1px;
+                            border-color: #ff4444;
+                            y: 1px;
+                        }
+
+                        Text {
+                            text: "Affected node";
+                            color: #8892b0;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            border-radius: 3px;
+                            background: #00ff8822;
+                            border-width: 1px;
+                            border-color: #00ff88;
+                            y: 1px;
+                        }
+
+                        Text {
+                            text: "Healthy node";
+                            color: #8892b0;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // ── Graph Canvas ──
+                Rectangle {
+                    height: 530px;
+                    background: #0d1520;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: #1e3050;
+                    clip: true;
+
+                    // Column labels
+                    Text { x: 20px; y: 10px; text: "SUPPLIERS"; color: #8892b055; font-size: 10px; font-weight: 700; }
+                    Text { x: 450px; y: 10px; text: "COMPONENTS"; color: #8892b055; font-size: 10px; font-weight: 700; }
+                    Text { x: 880px; y: 10px; text: "PRODUCT LINES"; color: #8892b055; font-size: 10px; font-weight: 700; }
+
+                    // ── ALL BASE EDGES (gray) ──
+                    Path {
+                        x: 0; y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #334466; stroke-width: 1.5px; fill: transparent;
+                        // SUP-001 → MCU-3200
+                        MoveTo { x: 215; y: 103; }
+                        CubicTo { control-1-x: 335; control-1-y: 103; control-2-x: 335; control-2-y: 66; x: 450; y: 66; }
+                        // SUP-001 → ASIC-700
+                        MoveTo { x: 215; y: 103; }
+                        CubicTo { control-1-x: 335; control-1-y: 103; control-2-x: 335; control-2-y: 121; x: 450; y: 121; }
+                        // SUP-002 → PWR-IC-500
+                        MoveTo { x: 215; y: 193; }
+                        CubicTo { control-1-x: 335; control-1-y: 193; control-2-x: 335; control-2-y: 176; x: 450; y: 176; }
+                        // SUP-002 → MOSFET-200N
+                        MoveTo { x: 215; y: 193; }
+                        CubicTo { control-1-x: 335; control-1-y: 193; control-2-x: 335; control-2-y: 231; x: 450; y: 231; }
+                        // SUP-003 → PCB-ASM-100
+                        MoveTo { x: 215; y: 283; }
+                        CubicTo { control-1-x: 335; control-1-y: 283; control-2-x: 335; control-2-y: 286; x: 450; y: 286; }
+                        // SUP-003 → PCB-ASM-200
+                        MoveTo { x: 215; y: 283; }
+                        CubicTo { control-1-x: 335; control-1-y: 283; control-2-x: 335; control-2-y: 341; x: 450; y: 341; }
+                        // SUP-004 → MEMS-ACC-50
+                        MoveTo { x: 215; y: 373; }
+                        CubicTo { control-1-x: 335; control-1-y: 373; control-2-x: 335; control-2-y: 396; x: 450; y: 396; }
+                        // SUP-004 → MEMS-GYRO-30
+                        MoveTo { x: 215; y: 373; }
+                        CubicTo { control-1-x: 335; control-1-y: 373; control-2-x: 335; control-2-y: 451; x: 450; y: 451; }
+                        // MCU-3200 → ADAS ECU
+                        MoveTo { x: 660; y: 66; }
+                        CubicTo { control-1-x: 770; control-1-y: 66; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                        // ASIC-700 → ADAS ECU
+                        MoveTo { x: 660; y: 121; }
+                        CubicTo { control-1-x: 770; control-1-y: 121; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                        // PWR-IC-500 → ADAS ECU
+                        MoveTo { x: 660; y: 176; }
+                        CubicTo { control-1-x: 770; control-1-y: 176; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                        // PWR-IC-500 → EPS
+                        MoveTo { x: 660; y: 176; }
+                        CubicTo { control-1-x: 770; control-1-y: 176; control-2-x: 770; control-2-y: 281; x: 880; y: 281; }
+                        // PWR-IC-500 → BMS
+                        MoveTo { x: 660; y: 176; }
+                        CubicTo { control-1-x: 770; control-1-y: 176; control-2-x: 770; control-2-y: 416; x: 880; y: 416; }
+                        // MOSFET-200N → BMS
+                        MoveTo { x: 660; y: 231; }
+                        CubicTo { control-1-x: 770; control-1-y: 231; control-2-x: 770; control-2-y: 416; x: 880; y: 416; }
+                        // PCB-ASM-100 → ADAS ECU
+                        MoveTo { x: 660; y: 286; }
+                        CubicTo { control-1-x: 770; control-1-y: 286; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                        // PCB-ASM-200 → EPS
+                        MoveTo { x: 660; y: 341; }
+                        CubicTo { control-1-x: 770; control-1-y: 341; control-2-x: 770; control-2-y: 281; x: 880; y: 281; }
+                        // MEMS-ACC-50 → ADAS ECU
+                        MoveTo { x: 660; y: 396; }
+                        CubicTo { control-1-x: 770; control-1-y: 396; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                        // MEMS-GYRO-30 → ADAS ECU
+                        MoveTo { x: 660; y: 451; }
+                        CubicTo { control-1-x: 770; control-1-y: 451; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                    }
+
+                    // ── AFFECTED EDGES (red overlays) ──
+                    if g-sup1-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff4444; stroke-width: 2.5px; fill: transparent;
+                        MoveTo { x: 215; y: 103; }
+                        CubicTo { control-1-x: 335; control-1-y: 103; control-2-x: 335; control-2-y: 66; x: 450; y: 66; }
+                        MoveTo { x: 215; y: 103; }
+                        CubicTo { control-1-x: 335; control-1-y: 103; control-2-x: 335; control-2-y: 121; x: 450; y: 121; }
+                    }
+                    if g-sup2-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff4444; stroke-width: 2.5px; fill: transparent;
+                        MoveTo { x: 215; y: 193; }
+                        CubicTo { control-1-x: 335; control-1-y: 193; control-2-x: 335; control-2-y: 176; x: 450; y: 176; }
+                        MoveTo { x: 215; y: 193; }
+                        CubicTo { control-1-x: 335; control-1-y: 193; control-2-x: 335; control-2-y: 231; x: 450; y: 231; }
+                    }
+                    if g-sup3-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff4444; stroke-width: 2.5px; fill: transparent;
+                        MoveTo { x: 215; y: 283; }
+                        CubicTo { control-1-x: 335; control-1-y: 283; control-2-x: 335; control-2-y: 286; x: 450; y: 286; }
+                        MoveTo { x: 215; y: 283; }
+                        CubicTo { control-1-x: 335; control-1-y: 283; control-2-x: 335; control-2-y: 341; x: 450; y: 341; }
+                    }
+                    if g-sup4-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff4444; stroke-width: 2.5px; fill: transparent;
+                        MoveTo { x: 215; y: 373; }
+                        CubicTo { control-1-x: 335; control-1-y: 373; control-2-x: 335; control-2-y: 396; x: 450; y: 396; }
+                        MoveTo { x: 215; y: 373; }
+                        CubicTo { control-1-x: 335; control-1-y: 373; control-2-x: 335; control-2-y: 451; x: 450; y: 451; }
+                    }
+                    if g-mcu-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 66; }
+                        CubicTo { control-1-x: 770; control-1-y: 66; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                    }
+                    if g-asic-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 121; }
+                        CubicTo { control-1-x: 770; control-1-y: 121; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                    }
+                    if g-pwr-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 176; }
+                        CubicTo { control-1-x: 770; control-1-y: 176; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                        MoveTo { x: 660; y: 176; }
+                        CubicTo { control-1-x: 770; control-1-y: 176; control-2-x: 770; control-2-y: 281; x: 880; y: 281; }
+                        MoveTo { x: 660; y: 176; }
+                        CubicTo { control-1-x: 770; control-1-y: 176; control-2-x: 770; control-2-y: 416; x: 880; y: 416; }
+                    }
+                    if g-mos-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 231; }
+                        CubicTo { control-1-x: 770; control-1-y: 231; control-2-x: 770; control-2-y: 416; x: 880; y: 416; }
+                    }
+                    if g-pcb1-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 286; }
+                        CubicTo { control-1-x: 770; control-1-y: 286; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                    }
+                    if g-pcb2-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 341; }
+                        CubicTo { control-1-x: 770; control-1-y: 341; control-2-x: 770; control-2-y: 281; x: 880; y: 281; }
+                    }
+                    if g-acc-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 396; }
+                        CubicTo { control-1-x: 770; control-1-y: 396; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                    }
+                    if g-gyro-affected: Path {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewbox-x: 0; viewbox-y: 0; viewbox-width: 1100; viewbox-height: 530;
+                        stroke: #ff6600; stroke-width: 2px; fill: transparent;
+                        MoveTo { x: 660; y: 451; }
+                        CubicTo { control-1-x: 770; control-1-y: 451; control-2-x: 770; control-2-y: 141; x: 880; y: 141; }
+                    }
+
+                    // ── SUPPLIER NODES ──
+                    Rectangle {
+                        x: 20px; y: 75px; width: 195px; height: 56px;
+                        background: g-sup1-affected ? #ff444422 : #00ff8818;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: g-sup1-affected ? #ff4444 : #00ff8855;
+
+                        VerticalLayout {
+                            padding: 6px; spacing: 2px;
+                            Text { text: "ShenZhen MicroElec"; color: g-sup1-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; overflow: elide; }
+                            Text { text: "China  •  SUP-001"; color: #8892b0; font-size: 9px; }
+                            Text { text: g-sup1-affected ? "⚠ DISRUPTED" : "● Sole-source"; color: g-sup1-affected ? #ff4444 : #ffa500; font-size: 9px; font-weight: 600; }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 20px; y: 165px; width: 195px; height: 56px;
+                        background: g-sup2-affected ? #ff444422 : #00ff8818;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: g-sup2-affected ? #ff4444 : #00ff8855;
+
+                        VerticalLayout {
+                            padding: 6px; spacing: 2px;
+                            Text { text: "Taiwan Semi Supply"; color: g-sup2-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; overflow: elide; }
+                            Text { text: "Taiwan  •  SUP-002"; color: #8892b0; font-size: 9px; }
+                            Text { text: g-sup2-affected ? "⚠ DISRUPTED" : "● Active"; color: g-sup2-affected ? #ff4444 : #00ff88; font-size: 9px; font-weight: 600; }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 20px; y: 255px; width: 195px; height: 56px;
+                        background: g-sup3-affected ? #ff444422 : #00ff8818;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: g-sup3-affected ? #ff4444 : #00ff8855;
+
+                        VerticalLayout {
+                            padding: 6px; spacing: 2px;
+                            Text { text: "Bratislava Electronics"; color: g-sup3-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; overflow: elide; }
+                            Text { text: "Slovakia  •  SUP-003"; color: #8892b0; font-size: 9px; }
+                            Text { text: g-sup3-affected ? "⚠ DISRUPTED" : "● Active"; color: g-sup3-affected ? #ff4444 : #00ff88; font-size: 9px; font-weight: 600; }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 20px; y: 345px; width: 195px; height: 56px;
+                        background: g-sup4-affected ? #ff444422 : #00ff8818;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: g-sup4-affected ? #ff4444 : #00ff8855;
+
+                        VerticalLayout {
+                            padding: 6px; spacing: 2px;
+                            Text { text: "Seoul Precision Chips"; color: g-sup4-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; overflow: elide; }
+                            Text { text: "South Korea  •  SUP-004"; color: #8892b0; font-size: 9px; }
+                            Text { text: g-sup4-affected ? "⚠ DISRUPTED" : "● Sole-source"; color: g-sup4-affected ? #ff4444 : #ffa500; font-size: 9px; font-weight: 600; }
+                        }
+                    }
+
+                    // ── COMPONENT NODES ──
+                    Rectangle {
+                        x: 450px; y: 45px; width: 210px; height: 42px;
+                        background: g-mcu-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-mcu-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle {
+                                width: 6px; height: 6px; border-radius: 3px;
+                                background: g-mcu-affected ? #ff4444 : #00ff88;
+                                y: 10px;
+                            }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "MCU-3200"; color: g-mcu-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "Automotive Microcontroller"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 450px; y: 100px; width: 210px; height: 42px;
+                        background: g-asic-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-asic-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: g-asic-affected ? #ff4444 : #00ff88; y: 10px; }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "ASIC-700"; color: g-asic-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "Application-Specific IC"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 450px; y: 155px; width: 210px; height: 42px;
+                        background: g-pwr-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-pwr-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: g-pwr-affected ? #ff4444 : #00ff88; y: 10px; }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "PWR-IC-500"; color: g-pwr-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "Power Management IC"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 450px; y: 210px; width: 210px; height: 42px;
+                        background: g-mos-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-mos-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: g-mos-affected ? #ff4444 : #00ff88; y: 10px; }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "MOSFET-200N"; color: g-mos-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "N-Channel MOSFET 200V"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 450px; y: 265px; width: 210px; height: 42px;
+                        background: g-pcb1-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-pcb1-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: g-pcb1-affected ? #ff4444 : #00ff88; y: 10px; }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "PCB-ASM-100"; color: g-pcb1-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "PCB Assembly Type 100"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 450px; y: 320px; width: 210px; height: 42px;
+                        background: g-pcb2-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-pcb2-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: g-pcb2-affected ? #ff4444 : #00ff88; y: 10px; }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "PCB-ASM-200"; color: g-pcb2-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "PCB Assembly Type 200"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 450px; y: 375px; width: 210px; height: 42px;
+                        background: g-acc-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-acc-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: g-acc-affected ? #ff4444 : #00ff88; y: 10px; }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "MEMS-ACC-50"; color: g-acc-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "MEMS Accelerometer 50g"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 450px; y: 430px; width: 210px; height: 42px;
+                        background: g-gyro-affected ? #ff444422 : #16213e;
+                        border-radius: 5px; border-width: 1px;
+                        border-color: g-gyro-affected ? #ff4444 : #0f3460;
+
+                        HorizontalLayout {
+                            padding: 8px; spacing: 6px; alignment: start;
+                            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: g-gyro-affected ? #ff4444 : #00ff88; y: 10px; }
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text { text: "MEMS-GYRO-30"; color: g-gyro-affected ? #ff7777 : #ccd6f6; font-size: 11px; font-weight: 700; }
+                                Text { text: "MEMS Gyroscope 30°/s"; color: #8892b0; font-size: 9px; overflow: elide; }
+                            }
+                        }
+                    }
+
+                    // ── PRODUCT LINE NODES ──
+                    // Compute product affection from components (Slint inline expressions)
+                    Rectangle {
+                        x: 880px; y: 105px; width: 200px; height: 72px;
+                        background: (g-mcu-affected || g-asic-affected || g-pwr-affected || g-pcb1-affected || g-acc-affected || g-gyro-affected) ? #ff444433 : #00ff8818;
+                        border-radius: 8px; border-width: 2px;
+                        border-color: (g-mcu-affected || g-asic-affected || g-pwr-affected || g-pcb1-affected || g-acc-affected || g-gyro-affected) ? #ff4444 : #00ff8855;
+
+                        VerticalLayout {
+                            padding: 10px; spacing: 3px;
+                            Text {
+                                text: "ADAS ECU";
+                                color: (g-mcu-affected || g-asic-affected || g-pwr-affected || g-pcb1-affected || g-acc-affected || g-gyro-affected) ? #ff7777 : #ccd6f6;
+                                font-size: 14px; font-weight: 700;
+                            }
+                            Text { text: "Advanced Driver Assistance"; color: #8892b0; font-size: 10px; overflow: elide; }
+                            Text {
+                                text: (g-mcu-affected || g-asic-affected || g-pwr-affected || g-pcb1-affected || g-acc-affected || g-gyro-affected) ? "⚠ AT RISK" : "● In Production";
+                                color: (g-mcu-affected || g-asic-affected || g-pwr-affected || g-pcb1-affected || g-acc-affected || g-gyro-affected) ? #ff4444 : #00ff88;
+                                font-size: 10px; font-weight: 700;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 880px; y: 245px; width: 200px; height: 72px;
+                        background: (g-pwr-affected || g-pcb2-affected) ? #ff444433 : #00ff8818;
+                        border-radius: 8px; border-width: 2px;
+                        border-color: (g-pwr-affected || g-pcb2-affected) ? #ff4444 : #00ff8855;
+
+                        VerticalLayout {
+                            padding: 10px; spacing: 3px;
+                            Text {
+                                text: "EPS Controller";
+                                color: (g-pwr-affected || g-pcb2-affected) ? #ff7777 : #ccd6f6;
+                                font-size: 14px; font-weight: 700;
+                            }
+                            Text { text: "Electric Power Steering"; color: #8892b0; font-size: 10px; overflow: elide; }
+                            Text {
+                                text: (g-pwr-affected || g-pcb2-affected) ? "⚠ AT RISK" : "● In Production";
+                                color: (g-pwr-affected || g-pcb2-affected) ? #ff4444 : #00ff88;
+                                font-size: 10px; font-weight: 700;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: 880px; y: 380px; width: 200px; height: 72px;
+                        background: (g-pwr-affected || g-mos-affected) ? #ff444433 : #00ff8818;
+                        border-radius: 8px; border-width: 2px;
+                        border-color: (g-pwr-affected || g-mos-affected) ? #ff4444 : #00ff8855;
+
+                        VerticalLayout {
+                            padding: 10px; spacing: 3px;
+                            Text {
+                                text: "BMS";
+                                color: (g-pwr-affected || g-mos-affected) ? #ff7777 : #ccd6f6;
+                                font-size: 14px; font-weight: 700;
+                            }
+                            Text { text: "Battery Management System"; color: #8892b0; font-size: 10px; overflow: elide; }
+                            Text {
+                                text: (g-pwr-affected || g-mos-affected) ? "⚠ AT RISK" : "● In Production";
+                                color: (g-pwr-affected || g-mos-affected) ? #ff4444 : #00ff88;
+                                font-size: 10px; font-weight: 700;
+                            }
+                        }
+                    }
+
+                    // "No analysis yet" hint
+                    if !g-sup1-affected && !g-sup2-affected && !g-sup3-affected && !g-sup4-affected: Text {
+                        x: 20px; y: 490px;
+                        text: "Run a disruption analysis to see which nodes are affected.";
+                        color: #8892b044;
+                        font-size: 11px;
+                    }
+                }
+            }
+        }
+
+        // ── Bottom Bar: Disruption Preset Selector ──
+        Rectangle {
+            background: #16213e;
+
+            VerticalLayout {
+                // Repeat-risk warning banner
+                if repeat-risk-warning != "": Rectangle {
+                    height: 28px;
+                    background: #3a2000;
+                    border-width: 0px;
+                    border-color: #ffa500;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+                        alignment: start;
+
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: #ffa500;
+                            y: (parent.height - self.height) / 2;
+                        }
+
+                        Text {
+                            text: "⚠ Repeat Risk: " + repeat-risk-warning;
+                            color: #ffa500;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+
+                        Rectangle {
+                            width: 18px;
+                            height: 18px;
+                            background: transparent;
+                            y: (parent.height - self.height) / 2;
+
+                            Text {
+                                text: "✕";
+                                color: #ffa50099;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            TouchArea { clicked => { root.repeat-risk-warning = ""; } }
+                        }
+                    }
+                }
+
+                // Presets row
+                HorizontalLayout {
+                    height: 88px;
+                    padding: 10px;
+                    spacing: 8px;
+                    alignment: center;
+
+                    for preset in disruption-presets: Rectangle {
+                        width: 172px;
+                        height: 68px;
+                        background: agent-running ? #1a1a2e : (preset.selected ? #0a1e30 : #0d1b2e);
+                        border-radius: 7px;
+                        border-width: preset.selected ? 2px : 1px;
+                        border-color: preset.selected ? #00d4ff :
+                                      (preset.severity == "critical" ? (agent-running ? #663333 : #e94560) :
+                                      (preset.severity == "high" ? (agent-running ? #664400 : #ffa500) : #333));
+
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 3px;
+                            alignment: center;
+
+                            Text {
+                                text: preset.name;
+                                color: agent-running ? #555 : (preset.selected ? #00d4ff : #ccd6f6);
+                                font-size: 12px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+
+                            Rectangle {
+                                height: 18px;
+                                background: preset.disruption-type == "Geopolitical" ? #4a235a33 :
+                                            (preset.disruption-type == "Logistics" ? #0f346033 :
+                                            (preset.disruption-type == "Natural Disaster" ? #7d330033 :
+                                            #3d001033));
+                                border-radius: 3px;
+
+                                Text {
+                                    text: preset.disruption-type;
+                                    color: preset.disruption-type == "Geopolitical" ? #c39bd3 :
+                                           (preset.disruption-type == "Logistics" ? #00d4ff :
+                                           (preset.disruption-type == "Natural Disaster" ? #e67e22 :
+                                           #ff6b6b));
+                                    font-size: 9px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Text {
+                                text: preset.affected-region;
+                                color: agent-running ? #444 : #8892b0;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        // Selection checkmark badge
+                        if preset.selected: Rectangle {
+                            x: parent.width - 20px;
+                            y: 4px;
+                            width: 16px;
+                            height: 16px;
+                            border-radius: 8px;
+                            background: #00d4ff;
+
+                            Text {
+                                text: "✓";
+                                color: #000;
+                                font-size: 9px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            enabled: !agent-running;
+                            clicked => { toggle-preset-selection(preset.id); }
+                        }
+                    }
+
+                    // Analyze compound button
+                    if compound-count >= 1 && !agent-running: Rectangle {
+                        width: compound-count >= 2 ? 160px : 130px;
+                        height: 68px;
+                        background: compound-count >= 2 ? #00d4ff22 : #ffffff11;
+                        border-radius: 7px;
+                        border-width: 2px;
+                        border-color: compound-count >= 2 ? #00d4ff : #00d4ff55;
+
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            alignment: center;
+
+                            Text {
+                                text: compound-count >= 2 ? "⚡ COMBINE" : "▶ ANALYZE";
+                                color: #00d4ff;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+
+                            Text {
+                                text: compound-count >= 2 ? "\{compound-count} disruptions" : "1 selected";
+                                color: #8892b0;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            clicked => { analyze-compound(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Action Detail Modal Overlay ──
+    if modal-visible: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #00000099;
+
+        // Backdrop tap to close
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.modal-visible = false; }
+        }
+
+        // Modal card (centered)
+        Rectangle {
+            width: min(780px, root.width - 40px);
+            height: min(580px, root.height - 80px);
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            background: #1a1a2e;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #0f3460;
+
+            // Consume touch so backdrop doesn't close on card click
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                // ── Header ──
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Rectangle {
+                        width: 80px;
+                        height: 24px;
+                        border-radius: 4px;
+                        background: modal-action.priority == "critical" ? #ff444433 :
+                                    (modal-action.priority == "high" ? #ffa50033 : #8892b033);
+
+                        Text {
+                            text: modal-action.priority;
+                            color: modal-action.priority == "critical" ? #ff4444 :
+                                   (modal-action.priority == "high" ? #ffa500 : #8892b0);
+                            font-size: 10px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 110px;
+                        height: 24px;
+                        border-radius: 4px;
+                        background: #0f346033;
+
+                        Text {
+                            text: modal-action.action_type;
+                            color: #00d4ff;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Text {
+                        text: modal-action.title;
+                        color: #ccd6f6;
+                        font-size: 15px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    // Close ×
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        background: #ff444433;
+                        border-radius: 5px;
+
+                        Text {
+                            text: "✕";
+                            color: #ff4444;
+                            font-size: 13px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            clicked => { root.modal-visible = false; }
+                        }
+                    }
+                }
+
+                // Target
+                HorizontalLayout {
+                    spacing: 6px;
+
+                    Text { text: "Target:"; color: #8892b0; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: modal-action.target; color: #ccd6f6; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+
+                    Rectangle {
+                        width: 80px;
+                        height: 22px;
+                        background: modal-action.status == "approved" ? #00ff8833 :
+                                    (modal-action.status == "rejected" ? #ff444433 : #ffa50033);
+                        border-radius: 4px;
+
+                        Text {
+                            text: modal-action.status;
+                            color: modal-action.status == "approved" ? #00ff88 :
+                                   (modal-action.status == "rejected" ? #ff4444 : #ffa500);
+                            font-size: 10px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Divider
+                Rectangle { height: 1px; background: #0f3460; }
+
+                // ── Editable content area ──
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: #0f2040;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #0f3460;
+                    clip: true;
+
+                    Flickable {
+                        width: parent.width;
+                        height: parent.height;
+                        viewport-width: self.width;
+                        viewport-height: max(parent.height, modal-text-input.preferred-height + 24px);
+
+                        modal-text-input := TextInput {
+                            x: 14px;
+                            y: 12px;
+                            width: parent.viewport-width - 28px;
+                            text <=> root.modal-edit-text;
+                            color: #ccd6f6;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                            single-line: false;
+                        }
+                    }
+                }
+
+                // ── Footer buttons ──
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+
+                    Rectangle {
+                        width: 100px;
+                        height: 34px;
+                        background: #00ff8833;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #00ff8866;
+
+                        Text {
+                            text: "Save Changes";
+                            color: #00ff88;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            clicked => {
+                                root.save-action-edit(root.modal-action.id, root.modal-edit-text);
+                                root.modal-visible = false;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 80px;
+                        height: 34px;
+                        background: #0f3460;
+                        border-radius: 6px;
+
+                        Text {
+                            text: "Close";
+                            color: #8892b0;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            clicked => { root.modal-visible = false; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
