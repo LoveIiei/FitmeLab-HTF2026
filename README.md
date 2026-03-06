@@ -14,26 +14,24 @@ Built in Rust, powered by Google Gemini 2.5 Flash, and shipped as a single nativ
 
 ## Table of Contents
 
-1. [Architecture](https://www.google.com/search?q=%23architecture)
-2. [Who Is This For](https://www.google.com/search?q=%23who-is-this-for)
-3. [What Problem Does It Solve](https://www.google.com/search?q=%23what-problem-does-it-solve)
-4. [How It Works](https://www.google.com/search?q=%23how-it-works)
-5. [Prerequisites](https://www.google.com/search?q=%23prerequisites)
-6. [Installation & Running](https://www.google.com/search?q=%23installation--running)
-7. [Application Walkthrough](https://www.google.com/search?q=%23application-walkthrough)
-
-* [Header Bar](https://www.google.com/search?q=%23header-bar)
-* [Tab 0 — Risk Dashboard](https://www.google.com/search?q=%23tab-0--risk-dashboard)
-* [Tab 1 — Scenarios](https://www.google.com/search?q=%23tab-1--scenarios)
-* [Tab 2 — Actions](https://www.google.com/search?q=%23tab-2--actions)
-* [Tab 3 — Reasoning Trace](https://www.google.com/search?q=%23tab-3--reasoning-trace)
-* [Tab 4 — History](https://www.google.com/search?q=%23tab-4--history)
-* [Tab 5 — SC Graph](https://www.google.com/search?q=%23tab-5--sc-graph)
-* [Bottom Bar — Disruption Presets](https://www.google.com/search?q=%23bottom-bar--disruption-presets)
-
-1. [Field Reference](https://www.google.com/search?q=%23field-reference)
-2. [Mock Data Reference](https://www.google.com/search?q=%23mock-data-reference)
-3. [Configuration](https://www.google.com/search?q=%23configuration)
+1. [Architecture](#architecture)
+2. [Who Is This For](#who-is-this-for)
+3. [What Problem Does It Solve](#what-problem-does-it-solve)
+4. [How It Works](#how-it-works)
+5. [Prerequisites](#prerequisites)
+6. [Installation & Running](#installation--running)
+7. [Application Walkthrough](#application-walkthrough)
+   * [Header Bar](#header-bar)
+   * [Tab 0 — Risk Dashboard](#tab-0--risk-dashboard)
+   * [Tab 1 — Scenarios](#tab-1--scenarios)
+   * [Tab 2 — Actions](#tab-2--actions)
+   * [Tab 3 — Reasoning Trace](#tab-3--reasoning-trace)
+   * [Tab 4 — History](#tab-4--history)
+   * [Tab 5 — SC Graph](#tab-5--sc-graph)
+   * [Bottom Bar — Disruption Presets](#bottom-bar--disruption-presets)
+8. [Field Reference](#field-reference)
+9. [Mock Data Reference](#mock-data-reference)
+10. [Configuration](#configuration)
 
 ---
 
