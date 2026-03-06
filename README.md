@@ -8,7 +8,8 @@
 
 SCRAA is a desktop intelligence platform that monitors global supply chain disruptions, automatically assesses their financial and operational impact, and generates prioritised mitigation actions — all with a human-in-the-loop approval layer before anything is executed.
 
-Built in Rust, powered by Google Gemini 2.5 Flash, and shipped as a single native binary with a dark-themed GUI.
+Built in Rust, powered by Google Gemini 2.5 Flash, and shipped as a single native binary with a dark-themed GUI.  
+![Screenshot of the APP in SC Graph](./images/app.png)
 
 ---
 
