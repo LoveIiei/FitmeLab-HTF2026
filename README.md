@@ -180,7 +180,7 @@ No database server, no Docker, no external services beyond the Gemini API.
 
 ## Installation & Running
 
-You can install a pre-build binary from the [Releases page](https://github.com/LoveIiei/FitmeLab-HTF2026/releases/tag/v1.0.0) ***Followed*** the guideline on the release page. Or build from source with your Gemini API key for the best experience.
+You can install a pre-build binary from the [Releases page](https://github.com/LoveIiei/FitmeLab-HTF2026/releases/) ***Followed*** the guideline on the release page. Or build from source with your Gemini API key for the best experience.
 
 **1. Clone the repository**
 
