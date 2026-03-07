@@ -28,8 +28,7 @@ fn main() {
     //     eprintln!("ERROR: Set GEMINI_API_KEY environment variable or create .env file");
     //     std::process::exit(1);
     // });
-    let api_key = env!("GEMINI_API_KEY").to_string();
-
+    let api_key = env!("GEMINI_API_KEY").trim().to_string();
     // Init shared state
     let company = mock_data::create_company();
     let suppliers = mock_data::create_suppliers();
